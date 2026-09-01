@@ -242,6 +242,8 @@ class WOFOST_Phenology_TensorBatch(BatchTensorModel):
         if torch.any(self.params.IDSL >= 2):
             self.vernalisation = Vernalisation_TensorBatch(day, kiosk, parvalues, device, num_models=self.num_models)
 
+        self.zero_tensor = torch.zeros(1, device=self.device)
+
     def calc_rates(self, day: datetime.date, drv: DFTensorWeatherDataContainer) -> None:
         """Calculates the rates for phenological development"""
         p = self.params
@@ -276,16 +278,16 @@ class WOFOST_Phenology_TensorBatch(BatchTensorModel):
         r.RDEM = torch.where(self._sowing, torch.where(drv.TEMP > p.TBASEM, 1, 0), 0)
 
         if hasattr(drv, "TRESP"):
-            dtsum_update = torch.clamp(drv.TRESP, torch.zeros(1, device=self.device), p.TEFFMX)
+            dtsum_update = torch.clamp(drv.TRESP, self.zero_tensor, p.TEFFMX)
         else:
             dtsum_update = torch.where(
                 self._emerging,
-                torch.clamp(drv.TEMP - p.TBASEM, torch.zeros(1, device=self.device), p.TEFFMX),
+                torch.clamp(drv.TEMP - p.TBASEM, self.zero_tensor, p.TEFFMX),
                 p.DTSMTB(drv.TEMP),
             )
         r.DTSUME = torch.where(
             self._emerging,
-            torch.clamp(dtsum_update, torch.zeros(1, device=self.device), (p.TEFFMX - p.TBASEM)),
+            torch.clamp(dtsum_update, self.zero_tensor, (p.TEFFMX - p.TBASEM)),
             0.0,
         )
 

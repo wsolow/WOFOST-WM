@@ -82,7 +82,7 @@ class WOFOST_Storage_Organ_Dynamics_TensorBatch(BatchTensorModel):
 
         r.GRSO = k.ADMI * k.FO
 
-        r.DRSO = s.WSO * torch.clamp(p.RDRSOB(k.DVS) + p.RDRSOF(drv.TEMP), min=0.0, max=0.0)
+        r.DRSO = s.WSO * torch.clamp(p.RDRSOB(k.DVS) + p.RDRSOF(drv.TEMP), min=0.0, max=1.0)
         r.GWSO = r.GRSO - r.DRSO
 
         r.GRSO = torch.where(_emerging, 0.0, r.GRSO)

@@ -332,7 +332,7 @@ class WaterbalanceFD_TensorBatch(BatchTensorModel):
 
         WLOW = torch.clamp(
             (p.WAV + RDM * p.SMW - WC),
-            min=0.0,
+            min=torch.zeros(1, device=self.device),
             max=p.SM0 * (RDM - RD),
         )
         WLOWI = WLOW
