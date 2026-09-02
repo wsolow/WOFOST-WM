@@ -1,10 +1,21 @@
-PConfig:
+MConfig:
     config_fpath: _config/_crop_config/
     model: WOFOST_TensorBatch
     model_parameters: wheat:Winter_Wheat_101
+WConfig:
     latitude: 52
     longitude: 5
-    start_date: 2023-01-01
-    input_vars: [TEMP, TMIN, RAIN, IRRAD, DAYL, LAT, ET0, E0, ES0]
+    weather_input: [TEMP, TMIN, RAIN, IRRAD, DAYL, LAT, ET0, E0, ES0]
     output_vars: [WSO]
-    num_models: 1000
+    start_date: 2023-01-01
+EnvConfig:
+    num_envs: 10
+    seed: 0
+    device: "cuda"
+    num_days: 250
+    npkw_actions: [4, 4, 4, 4]
+    fert_amount: 20   # kg/ha
+    irrig_amount: 0.5 # cm/ha
+    action_interval: 1
+
+

@@ -9,7 +9,7 @@ from omegaconf import OmegaConf
 def main():
 
     config = OmegaConf.load("_config/_train_config/wofost.yaml")
-    engine = BatchModelEngine(config["PConfig"], device="cuda")
+    engine = BatchModelEngine(config["PConfig"], device="cpu")
     data = []
     st = time.perf_counter()
     for i in range(250):

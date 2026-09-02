@@ -1,0 +1,357 @@
+"""Implementation of  models for phenological development in WOFOST
+
+Written by: Will Solow, 2025
+"""
+
+import datetime
+
+import numpy as np
+from wf_engine.inputs.input_providers import DFTensorWeatherDataContainer
+from wf_engine.inputs.weather_util import daylength_np
+from wf_engine.models.base_model import BatchTensorModel
+from wf_engine.models.states_rates import (
+    NDArray,
+    NpBatchAfgenTrait,
+    ParamTemplate,
+    RatesTemplate,
+    StatesTemplate,
+    VariableKiosk,
+)
+from wf_engine.util import EPS
+
+
+class Vernalisation_NpBatch(BatchTensorModel):
+    """Modification of phenological development due to vernalisation."""
+
+    _force_vernalisation = NDArray(-99.0)  # Bool
+    _IS_VERNALIZED = NDArray(-99.0)  # Bool
+
+    class Parameters(ParamTemplate):
+        VERNSAT = NDArray(-99.0)
+        VERNBASE = NDArray(-99.0)
+        VERNRTB = NpBatchAfgenTrait()
+        VERNDVS = NDArray(-99.0)
+
+    class StateVariables(StatesTemplate):
+        VERN = NDArray(-99.0)
+
+    class RateVariables(RatesTemplate):
+        VERNR = NDArray(-99.0)
+        VERNFAC = NDArray(-99.0)
+
+    def __init__(
+        self,
+        day: datetime.date,
+        kiosk: VariableKiosk,
+        parvalues: dict,
+        device: str,
+        num_models: int = 1,
+    ) -> None:
+        self.num_models = num_models
+        super().__init__(day, kiosk, parvalues, device, num_models=self.num_models)
+
+        self.states = self.StateVariables(num_models=self.num_models, kiosk=self.kiosk, VERN=0.0, device=self.device)
+        self.rates = self.RateVariables(
+            num_models=self.num_models, kiosk=self.kiosk, publish=["VERNFAC"], device=self.device
+        )
+
+        self._force_vernalisation = np.zeros((self.num_models,))
+        self._IS_VERNALIZED = np.zeros((self.num_models,))
+
+    def calc_rates(self, day: datetime.date, drv: DFTensorWeatherDataContainer, _VEGETATIVE: np.ndarray) -> None:
+        """Compute state rates for integration"""
+        r = self.rates
+        s = self.states
+        p = self.params
+
+        DVS = self.kiosk.DVS
+
+        mask = _VEGETATIVE & ~self._IS_VERNALIZED.astype(np.bool_) & (DVS < p.VERNDVS)
+        r.VERNR = mask * p.VERNRTB(drv.TEMP)
+
+        mask = ~self._IS_VERNALIZED.astype(np.bool_) & (DVS < p.VERNDVS)
+        clamp_val = np.clip((s.VERN - p.VERNBASE) / (p.VERNSAT - p.VERNBASE).clip(min=EPS), 0.0, 1.0)
+        r.VERNFAC = 1.0 - mask * (1.0 - clamp_val)
+
+        self._force_vernalisation = np.where(
+            _VEGETATIVE & (DVS >= p.VERNDVS),
+            1.0,
+            self._force_vernalisation,
+        )
+        self.rates._update_kiosk()
+
+    def integrate(self, day: datetime.date, delt: float = 1.0, _VEGETATIVE: np.ndarray = None) -> None:
+        """Integrate state rates"""
+        s = self.states
+        r = self.rates
+        p = self.params
+
+        s.VERN = s.VERN + r.VERNR
+
+        new_vern = (s.VERN >= p.VERNSAT) | self._force_vernalisation.astype(np.bool_)
+        self._IS_VERNALIZED[_VEGETATIVE] = new_vern[_VEGETATIVE]
+
+        self.states._update_kiosk()
+
+    def reset(self, day: datetime.date, inds: np.ndarray = None):
+        """Reset states and rates"""
+        inds = np.ones((self.num_models,)) if inds is None else inds
+
+        s = self.states
+        r = self.rates
+
+        s.VERN = np.where(inds, 0.0, s.VERN).detach()
+
+        r.VERNR = np.where(inds, 0.0, r.VERNR).detach()
+        r.VERNFAC = np.where(inds, 0.0, r.VERNFAC).detach()
+
+        self._force_vernalisation = np.where(inds, 0.0, self._force_vernalisation).detach()
+        self._IS_VERNALIZED = np.where(inds, 0.0, self._IS_VERNALIZED).detach()
+
+        self.states._update_kiosk()
+        self.rates._update_kiosk()
+
+    def get_output(self, va: list[str] = None) -> np.ndarray:
+        """
+        Return the output
+        """
+        if va is None:
+            return self.states.VERNDVS
+        else:
+            output_vars = np.empty(shape=(self.num_models, len(va)))
+            for i, v in enumerate(va):
+                if v in self.states.trait_names():
+                    output_vars[i, :] = getattr(self.states, v)
+                elif v in self.rates.trait_names():
+                    output_vars[i, :] = getattr(self.rates, v)
+            return output_vars
+
+    def get_extra_states(self) -> dict[str, np.ndarray]:
+        """
+        Get extra states
+        """
+        return {
+            "_force_vernalisation",
+            self._force_vernalisation,
+            "_IS_VERNALIZED",
+            self._IS_VERNALIZED,
+        }
+
+    def set_model_specific_params(self, k: str, v: np.ndarray) -> None:
+        """
+        Set the specific parameters to handle overrides as needed
+        Like casting to ints
+        """
+        setattr(self.params, k, v)
+
+
+class WOFOST_Phenology_NpBatch(BatchTensorModel):
+    """Implements the algorithms for phenologic development in WOFOST."""
+
+    _STAGE_VAL = {
+        "sowing": 0,
+        "emerging": 1,
+        "vegetative": 2,
+        "reproductive": 3,
+        "mature": 4,
+        "dead": 5,
+    }
+    # _STAGE = NDArray(["sowing"])
+    _STAGE = NDArray(1.0)
+
+    class Parameters(ParamTemplate):
+        TSUMEM = NDArray(-99.0)
+        TBASEM = NDArray(-99.0)
+        TEFFMX = NDArray(-99.0)
+        TSUM1 = NDArray(-99.0)
+        TSUM2 = NDArray(-99.0)
+        TSUM3 = NDArray(-99.0)
+        IDSL = NDArray(-99.0)
+        DLO = NDArray(-99.0)
+        DLC = NDArray(-99.0)
+        DVSI = NDArray(-99.0)
+        DVSM = NDArray(-99.0)
+        DVSEND = NDArray(-99.0)
+        DTSMTB = NpBatchAfgenTrait()
+
+        DTBEM = NDArray(-99)
+
+    class RateVariables(RatesTemplate):
+        DTSUME = NDArray(-99.0)
+        DTSUM = NDArray(-99.0)
+        DVR = NDArray(-99.0)
+        RDEM = NDArray(-99.0)
+
+    class StateVariables(StatesTemplate):
+        DVS = NDArray(-99.0)
+        TSUM = NDArray(-99.0)
+        TSUME = NDArray(-99.0)
+        DATBE = NDArray(-99)
+
+    def __init__(
+        self,
+        day: datetime.date,
+        kiosk: VariableKiosk,
+        parvalues: dict,
+        device: str,
+        num_models: int = 1,
+    ) -> None:
+
+        self.num_models = num_models
+        self.num_stages = len(self._STAGE_VAL)
+        super().__init__(day, kiosk, parvalues, device, num_models=self.num_models)
+
+        DVS = -0.1
+        self._STAGE = np.ones(self.num_models)
+
+        self.states = self.StateVariables(
+            num_models=self.num_models,
+            kiosk=self.kiosk,
+            publish=["DVS"],
+            TSUM=0.0,
+            TSUME=0.0,
+            DVS=DVS,
+            DATBE=0,
+            device=self.device,
+        )
+
+        self.rates = self.RateVariables(num_models=self.num_models, kiosk=self.kiosk, device=self.device)
+
+        if np.any(self.params.IDSL >= 2):
+            self.vernalisation = Vernalisation_NpBatch(day, kiosk, parvalues, device, num_models=self.num_models)
+
+        self.zero_tensor = np.zeros(1)
+
+    def calc_rates(self, day: datetime.date, drv: DFTensorWeatherDataContainer) -> None:
+        """Calculates the rates for phenological development"""
+        p = self.params
+        r = self.rates
+
+        DVRED = 1.0
+        if np.any(self.params.IDSL >= 1):
+            if hasattr(drv, "DAYL"):
+                DAYLP = drv.DAYL
+            elif hasattr(drv, "LAT"):
+                DAYLP = daylength_np(day, drv.LAT)
+            DVRED = np.clip(
+                (DAYLP - p.DLC) / (p.DLO - p.DLC).clip(min=EPS),
+                0.0,
+                1.0,
+            )
+
+        VERNFAC = 1.0
+        stage_masks = np.stack([self._STAGE == i for i in range(self.num_stages)])
+        (
+            self._sowing,
+            self._emerging,
+            self._vegetative,
+            self._reproductive,
+            self._mature,
+            self._dead,
+        ) = stage_masks
+        if np.any(self.params.IDSL >= 2):
+            self.vernalisation.calc_rates(day, drv, self._vegetative)
+            VERNFAC = self.kiosk.VERNFAC
+
+        r.RDEM = self._sowing & (drv.TEMP > p.TBASEM)
+
+        mask = self._emerging
+        dtsum_update = mask * np.clip(drv.TEMP - p.TBASEM, self.zero_tensor, p.TEFFMX) + (1.0 - mask) * p.DTSMTB(
+            drv.TEMP
+        )
+
+        r.DTSUME = np.clip(
+            dtsum_update,
+            0.0,
+            p.TEFFMX - p.TBASEM,
+        )
+        r.DTSUME[~self._emerging] = 0.0
+
+        r.DTSUM = self._vegetative * dtsum_update * VERNFAC * DVRED + (self._reproductive | self._mature) * dtsum_update
+
+        r.DVR = (
+            self._emerging * 0.1 * r.DTSUME / p.TSUMEM.clip(min=EPS)
+            + self._vegetative * r.DTSUM / p.TSUM1.clip(min=EPS)
+            + self._reproductive * r.DTSUM / p.TSUM2.clip(min=EPS)
+            + self._mature * r.DTSUM / p.TSUM3.clip(min=EPS)
+        )
+        self.rates._update_kiosk()
+
+    def integrate(self, day: datetime.date, delt: float = 1.0) -> None:
+        """Updates the state variable and checks for phenologic stages"""
+
+        p = self.params
+        r = self.rates
+        s = self.states
+
+        if np.any(self.params.IDSL >= 2):
+            self.vernalisation.integrate(day, delt, self._vegetative)
+
+        s.TSUME = s.TSUME + r.DTSUME
+        s.DVS = s.DVS + r.DVR
+        s.TSUM = s.TSUM + r.DTSUM
+        s.DATBE = s.DATBE + r.RDEM
+
+        # Stage transitions
+        self._STAGE[self._sowing & (s.DATBE >= p.DTBEM)] = 1.0
+        self._STAGE[(self._emerging & (s.DVS >= 0.0))] = 2.0
+        self._STAGE[(self._vegetative & (s.DVS >= 1.0))] = 3.0
+        self._STAGE[(self._reproductive & (s.DVS >= p.DVSM))] = 4.0
+        self._STAGE[(self._mature & (s.DVS >= p.DVSEND))] = 5.0
+        self.states._update_kiosk()
+
+    def reset(self, day: datetime.date, inds: np.ndarray = None) -> None:
+        """Reset model"""
+        inds = np.ones((self.num_models,)) if inds is None else inds
+
+        s = self.states
+        r = self.rates
+        DVS = -0.1
+        # self._STAGE = np.where(inds.cpu().numpy(), "emerging", self._STAGE)
+        self._STAGE = np.where(inds, 1.0, self._STAGE)
+
+        s.DVS = np.where(inds, DVS, s.DVS).detach()
+        s.TSUM = np.where(inds, 0.0, s.TSUM).detach()
+        s.TSUME = np.where(inds, 0.0, s.TSUME).detach()
+        s.DATBE = np.where(inds, 0.0, s.DATBE).detach()
+
+        r.DTSUME = np.where(inds, 0.0, r.DTSUME).detach()
+        r.DTSUM = np.where(inds, 0.0, r.DTSUM).detach()
+        r.DVR = np.where(inds, 0.0, r.DVR).detach()
+        r.RDEM = np.where(inds, 0.0, r.RDEM).detach()
+
+        if np.any(self.params.IDSL >= 2):
+            self.vernalisation.reset(day, inds=inds)
+
+        self.states._update_kiosk()
+        self.rates._update_kiosk()
+
+    def get_output(self, va: list[str] = None) -> np.ndarray:
+        """
+        Return the phenological stage as the floor value
+        """
+        if va is None:
+            return self.states.DVS
+        else:
+            output_vars = np.empty(shape=(self.num_models, len(va)))
+            for i, v in enumerate(va):
+                if v in self.states.trait_names():
+                    output_vars[i, :] = getattr(self.states, v)
+                elif v in self.rates.trait_names():
+                    output_vars[i, :] = getattr(self.rates, v)
+                elif v in self.kiosk:
+                    output_vars[:, i] = getattr(self.kiosk, v)
+            return output_vars
+
+    def get_extra_states(self) -> dict[str, np.ndarray]:
+        """
+        Get extra states
+        """
+        return {"_STAGE": self._STAGE}
+
+    def set_model_specific_params(self, k: str, v: np.ndarray) -> None:
+        """
+        Set the specific parameters to handle overrides as needed
+        Like casting to ints
+        """
+        setattr(self.params, k, v)
