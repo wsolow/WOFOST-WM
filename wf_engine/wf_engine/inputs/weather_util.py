@@ -47,7 +47,7 @@ def doy(day: np.datetime64 | datetime.date | datetime.datetime) -> int:
         return day.timetuple().tm_yday
     elif isinstance(day, np.datetime64):
         return day.astype("datetime64[D]").tolist().timetuple().tm_yday
-    elif isinstance(day, int | str):  # Assumes in YYYYMMDD format
+    elif isinstance(day, int | str | np.int32):  # Assumes in YYYYMMDD format
         return datetime.datetime.strptime(str(day), "%Y%m%d").date().timetuple().tm_yday
     else:
         msg = "Parameter day is not a date or datetime object."

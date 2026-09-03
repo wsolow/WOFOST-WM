@@ -10,7 +10,8 @@ def main():
 
     config = OmegaConf.load("_config/_train_config/wofost.yaml")
     env = create_wf_env("wf-v0", config)
-    env.reset()
+    dates = np.arange("2024-01-01", "2024-01-02", dtype="datetime64[D]")
+    env.reset(dates)
     data = []
     while True:
         action = torch.Tensor(env.action_space.sample()).to(env.device)

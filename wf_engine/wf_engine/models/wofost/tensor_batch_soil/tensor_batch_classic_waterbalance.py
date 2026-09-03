@@ -336,7 +336,7 @@ class WaterbalanceFD_TensorBatch(BatchTensorModel):
 
         self.DSLR[inds] = 5.0 - 4.0 * (SM >= (p.SMW + 0.5 * (p.SMFCF - p.SMW)))
 
-        self.RINold = 0.0
+        self.RINold = torch.zeros(self.num_models, device=self.device)
         NINFTB = (
             torch.tile(torch.as_tensor([0.0, 0.0, 0.5, 0.0, 1.5, 1.0]), (self.num_models,))
             .reshape((self.num_models, -1))

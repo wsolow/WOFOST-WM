@@ -1,4 +1,5 @@
 import os
+import time
 
 import gymnasium as gym
 import numpy as np
@@ -47,12 +48,16 @@ class WofostEnv(gym.Env):
 
         self.max_ep_len = cfg.EnvConfig.num_days
         self.curr_ep_step = torch.zeros(self.num_envs, device=self.device)
+        self.curr_doy = torch.zeros(self.num_envs, device=self.device, dtype=torch.int32)
+        self.np_curr_doy = np.zeros(self.num_envs, dtype=np.int32)
 
     def reset(self, start_dates: np.ndarray) -> tuple[torch.Tensor, dict]:
         """Reset the environment."""
+        assert len(start_dates) == self.num_envs, f"Number of dates must be equal to {self.num_envs}"
         self.start_dates = start_dates
         self.model.reset()
-        return self._get_obs(self), {}
+        self.inputdataprovider.reset(start_dates)
+        return self._get_obs(), {}
 
     def step(self, action: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor, dict]:
         """Step through the environment
@@ -73,15 +78,25 @@ class WofostEnv(gym.Env):
         term, trunc = self._get_dones()
 
         self.curr_ep_step += self.action_interval
+        self.curr_doy += self.action_interval
 
         return self._get_obs(), self._get_reward, term, trunc, {}
 
     def _run_model(self, num_days: int) -> None:
 
         # TODO build weather data provider
-        self.inputdataprovider()
-        # self.model.calc_rates(day, drv)
-        # self.model.integrate(day, 1.0)
+        for i in range(num_days):
+            st = time.perf_counter()
+            drv = self.inputdataprovider(self.curr_doy)
+            print(f"Weather time: {time.perf_counter() - st}")
+            self.curr_doy += 1
+            self.np_curr_doy += 1
+            dates = self.start_dates + self.np_curr_doy
+            st = time.perf_counter()
+
+            self.model.calc_rates(dates, drv)
+            self.model.integrate(dates, 1.0)
+            print(f"WF time: {time.perf_counter() - st}")
 
     def _get_obs(self) -> torch.Tensor:
         return self.model.get_output(self.weather_input + self.output_vars)

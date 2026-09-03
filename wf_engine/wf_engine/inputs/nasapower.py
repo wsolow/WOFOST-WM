@@ -20,7 +20,7 @@ import requests
 import torch
 from tensordict import TensorDict
 
-from wf_engine.inputs.input_providers import SlotPickleMixin, WeatherDataProvider
+from wf_engine.inputs.input_providers import DFTensorWeatherDataContainer, SlotPickleMixin, WeatherDataProvider
 from wf_engine.inputs.weather_util import MJ_to_J, check_angstromAB, mm_to_cm, reference_ET, tdew_to_hpa, to_date
 
 # Define some lambdas to take care of unit conversions.
@@ -567,43 +567,19 @@ class TensorNASAPowerWeatherDataProvider(NASAPowerWeatherData):
 
         super().__init__(latitude, longitude, force_update, ETmodel, device)
 
-        self.store = TensorDict(self.store, device=self.device)
+        self.store = TensorDict(self.store, device=self.device, batch_size=[self.store["DAY"].shape[0]])
+        self._weather_keys = list(self.store.keys())
+
+    def reset(self, start_dates: np.ndarray) -> None:
+        """Get the initial indicies of the start dates to perform fast indexing."""
+        yyyymmdd = pd.to_datetime(start_dates).strftime("%Y%m%d").astype(int).to_numpy()
+        mask = torch.isin(self.store["DAY"], torch.as_tensor(yyyymmdd, device=self.device))
+        self._start_inds = torch.nonzero(mask, as_tuple=True)[0]
 
     @override
-    def __call__(self, day: dt.datetime | dt.date | str | int, cultivar: int = -1) -> DFTensorWeatherDataContainer:
-        keydate = self.check_keydate(day)
-        # cultivar = self.check_cultivar(cultivar)
-
-        try:
-            if isinstance(keydate, np.ndarray):
-                slots = self.store[keydate[0], cultivar[0]].__slots__
-                if len(slots) == 0:
-                    self.store[keydate[0], cultivar[0]].__slots__ = list(
-                        self.store[keydate[0], cultivar[0]].__dict__.keys()
-                    )
-                    slots = self.store[keydate[0], cultivar[0]].__slots__
-                vals = dict(
-                    zip(
-                        slots,
-                        (
-                            [np.empty(shape=(len(keydate),)) for _ in range(len(slots))]
-                            if self.device == "np"
-                            else [torch.empty(size=(len(keydate),)).to(self.device) for _ in range(len(slots))]
-                        ),
-                    )
-                )
-                for i, key in enumerate(keydate):
-                    weather = self.store[key, cultivar[i]]
-                    for s in slots:
-                        if s == "DAY":
-                            continue
-                        vals[s][i] = getattr(weather, s)
-                return DFTensorWeatherDataContainer(device=self.device, **vals)
-            else:
-                return self.store[keydate, cultivar]
-        except KeyError:
-            msg = "No weather data for %s." % keydate
-            raise Exception(msg)
+    def __call__(self, doy: torch.Tensor) -> DFTensorWeatherDataContainer:
+        """Get the weather for the current day of year. This is just the offset from the current start dates."""
+        return DFTensorWeatherDataContainer(device=self.device, **self.store[self._start_inds + doy].to_dict())
 
     def _get_cache_filename(self, latitude: float, longitude: float) -> str:
         """Constructs the filename used for cache files given latitude and longitude
@@ -649,9 +625,10 @@ class TensorNASAPowerWeatherDataProvider(NASAPowerWeatherData):
         """Create a WeatherDataContainers from recs, compute ET and store the WDC's."""
         self._update_ref_et(df)
 
-        data = torch.as_tensor(df.to_numpy(), device=self.device, dtype=torch.float32)
+        data = torch.as_tensor(df.to_numpy(), device=self.device, dtype=torch.float64)
         cols = df.columns
         self.store = TensorDict({col: data[:, i] for i, col in enumerate(cols)}, device=self.device)
+        self.store.batch_size = [self.store["DAY"].shape[0]]
 
     def _POWER_to_PCSE(self, df_power: pd.DataFrame) -> pd.DataFrame:
 
@@ -675,6 +652,6 @@ class TensorNASAPowerWeatherDataProvider(NASAPowerWeatherData):
             .reset_index()
             .rename(columns={"index": "DAY"})
         )
-        df_pcse["DAY"] = df_pcse["DAY"].astype("int")
+        df_pcse["DAY"] = df_pcse["DAY"].astype("int32")
 
         return df_pcse

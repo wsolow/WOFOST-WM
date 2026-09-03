@@ -15,7 +15,7 @@ WConfig:
     output_vars: [WSO]
     start_date: 2023-01-01
 EnvConfig:
-    num_envs: 10
+    num_envs: 1
     seed: 0
     device: "cuda"
     num_days: 250
