@@ -9,7 +9,7 @@ Specific functions came from https://github.com/ajwdewit/pcse
 
 import datetime
 from collections import namedtuple
-from math import exp, radians, sin, sqrt
+from math import asin, cos, exp, pi, radians, sin, sqrt
 
 import numpy as np
 import torch
@@ -47,9 +47,125 @@ def doy(day: np.datetime64 | datetime.date | datetime.datetime) -> int:
         return day.timetuple().tm_yday
     elif isinstance(day, np.datetime64):
         return day.astype("datetime64[D]").tolist().timetuple().tm_yday
+    elif isinstance(day, int | str):  # Assumes in YYYYMMDD format
+        return datetime.datetime.strptime(str(day), "%Y%m%d").date().timetuple().tm_yday
     else:
         msg = "Parameter day is not a date or datetime object."
         raise RuntimeError(msg)
+
+
+def astro(
+    day: datetime.date,
+    latitude: float,
+    radiation: float,
+) -> astro_nt:
+    """python version of ASTRO routine by Daniel van Kraalingen.
+
+    This subroutine calculates astronomic daylength, diurnal radiation
+    characteristics such as the atmospheric transmission, diffuse radiation etc.
+
+    :param day:         date/datetime object
+    :param latitude:    latitude of location
+    :param radiation:   daily global incoming radiation (J/m2/day)
+
+    output is a `namedtuple` in the following order and tags::
+
+        DAYL      Astronomical daylength (base = 0 degrees)     h
+        DAYLP     Astronomical daylength (base =-4 degrees)     h
+        SINLD     Seasonal offset of sine of solar height       -
+        COSLD     Amplitude of sine of solar height             -
+        DIFPP     Diffuse irradiation perpendicular to
+                  direction of light                         J m-2 s-1
+        ATMTR     Daily atmospheric transmission                -
+        DSINBE    Daily total of effective solar height         s
+        ANGOT     Angot radiation at top of atmosphere       J m-2 d-1
+
+    Authors: Daniel van Kraalingen
+    Date   : April 1991
+
+    Python version
+    Author      : Allard de Wit
+    Date        : January 2011
+    """
+
+    # Check for range of latitude
+    if abs(latitude) > 90.0:
+        msg = "Latitude not between -90 and 90"
+        raise RuntimeError(msg)
+    LAT = latitude
+
+    # Determine day-of-year (IDAY) from day
+    IDAY = doy(day)
+
+    # reassign radiation
+    AVRAD = radiation
+
+    # constants
+    RAD = radians(1.0)
+    ANGLE = -4.0
+
+    # Declination and solar constant for this day
+    DEC = -asin(sin(23.45 * RAD) * cos(2.0 * pi * (float(IDAY) + 10.0) / 365.0))
+    SC = 1370.0 * (1.0 + 0.033 * cos(2.0 * pi * float(IDAY) / 365.0))
+
+    # calculation of daylength from intermediate variables
+    # SINLD, COSLD and AOB
+    SINLD = sin(RAD * LAT) * sin(DEC)
+    COSLD = cos(RAD * LAT) * cos(DEC)
+    AOB = SINLD / COSLD
+
+    # For very high latitudes and days in summer and winter a limit is
+    # inserted to avoid math errors when daylength reaches 24 hours in
+    # summer or 0 hours in winter.
+
+    # Calculate solution for base=0 degrees
+    if abs(AOB) <= 1.0:
+        DAYL = 12.0 * (1.0 + 2.0 * asin(AOB) / pi)
+        # integrals of sine of solar height
+        DSINB = 3600.0 * (DAYL * SINLD + 24.0 * COSLD * sqrt(1.0 - AOB**2) / pi)
+        DSINBE = 3600.0 * (
+            DAYL * (SINLD + 0.4 * (SINLD**2 + COSLD**2 * 0.5))
+            + 12.0 * COSLD * (2.0 + 3.0 * 0.4 * SINLD) * sqrt(1.0 - AOB**2) / pi
+        )
+    else:
+        if AOB > 1.0:
+            DAYL = 24.0
+        if AOB < -1.0:
+            DAYL = 0.0
+        # integrals of sine of solar height
+        DSINB = 3600.0 * (DAYL * SINLD)
+        DSINBE = 3600.0 * (DAYL * (SINLD + 0.4 * (SINLD**2 + COSLD**2 * 0.5)))
+
+    # Calculate solution for base=-4 (ANGLE) degrees
+    AOB_CORR = (-sin(ANGLE * RAD) + SINLD) / COSLD
+    if abs(AOB_CORR) <= 1.0:
+        DAYLP = 12.0 * (1.0 + 2.0 * asin(AOB_CORR) / pi)
+    elif AOB_CORR > 1.0:
+        DAYLP = 24.0
+    elif AOB_CORR < -1.0:
+        DAYLP = 0.0
+
+    # extraterrestrial radiation and atmospheric transmission
+    ANGOT = SC * DSINB
+    # Check for DAYL=0 as in that case the angot radiation is 0 as well
+    if DAYL > 0.0:
+        ATMTR = AVRAD / ANGOT
+    else:
+        ATMTR = 0.0
+
+    # estimate fraction diffuse irradiation
+    if ATMTR > 0.75:
+        FRDIF = 0.23
+    elif (ATMTR <= 0.75) and (ATMTR > 0.35):
+        FRDIF = 1.33 - 1.46 * ATMTR
+    elif (ATMTR <= 0.35) and (ATMTR > 0.07):
+        FRDIF = 1.0 - 2.3 * (ATMTR - 0.07) ** 2
+    else:  # ATMTR <= 0.07
+        FRDIF = 1.0
+
+    DIFPP = FRDIF * ATMTR * 0.5 * SC
+
+    return astro_nt(DAYL, DAYLP, SINLD, COSLD, DIFPP, ATMTR, DSINBE, ANGOT)
 
 
 def astro_torch(day, latitude: torch.Tensor, radiation: torch.Tensor) -> astro_nt:
@@ -611,7 +727,7 @@ def penman(
     # where RI/RA is the atmospheric transmission obtained by a CALL
     # to ASTRO:
 
-    r = astro_torch(DAY, LAT, AVRAD)
+    r = astro(DAY, LAT, AVRAD)
     RELSSD = limit(0.0, 1.0, (r.ATMTR - abs(ANGSTA)) / abs(ANGSTB))
 
     # Terms in Penman formula, for water, soil and canopy
@@ -723,7 +839,7 @@ def penman_monteith(
 
     # Clear Sky radiation [J/m2/DAY] from Angot TOA radiation
     # the latter is found through a call to astro()
-    r = astro_torch(DAY, LAT, AVRAD)
+    r = astro(DAY, LAT, AVRAD)
     CSKYRAD = (0.75 + (2e-05 * ELEV)) * r.ANGOT
 
     if CSKYRAD > 0:
@@ -775,3 +891,39 @@ def check_angstromAB(xA: float, xB: float) -> list[float]:
         raise Exception(msg)
 
     return [A, B]
+
+
+MJ_to_J = lambda x: x * 1e6
+mm_to_cm = lambda x: x / 10.0
+tdew_to_hpa = lambda x: ea_from_tdew(x) * 10.0
+to_date = lambda d: d.date()
+
+
+def ea_from_tdew(tdew: float) -> float:
+    """
+    Calculates actual vapour pressure, ea [kPa] from the dewpoint temperature
+    using equation (14) in the FAO paper. As the dewpoint temperature is the
+    temperature to which air needs to be cooled to make it saturated, the
+    actual vapour pressure is the saturation vapour pressure at the dewpoint
+    temperature. This method is preferable to calculating vapour pressure from
+    minimum temperature.
+
+    Taken from fao_et0.py written by Mark Richards
+
+    Reference:
+    Allen, R.G., Pereira, L.S., Raes, D. and Smith, M. (1998) Crop
+        evapotranspiration. Guidelines for computing crop water requirements,
+        FAO irrigation and drainage paper 56)
+
+    Arguments:
+    tdew - dewpoint temperature [deg C]
+    """
+    # Raise exception:
+    if tdew < -95.0 or tdew > 65.0:
+        # Are these reasonable bounds?
+        msg = "tdew=%g is not in range -95 to +60 deg C" % tdew
+        return 0
+
+    tmp = (17.27 * tdew) / (tdew + 237.3)
+    ea = 0.6108 * exp(tmp)
+    return ea

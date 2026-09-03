@@ -174,24 +174,12 @@ class WOFOST_TensorBatch(BatchTensorModel):
         self.npk_crop_dynamics.calc_rates(day, drv, _emerging)
 
         if _emerging.any():
-            zero_fill = [
-                r.GASS,
-                r.PGASS,
-                r.MRES,
-                r.ASRC,
-                r.DMI,
-                r.ADMI,
-            ]
-            stacked = torch.stack(zero_fill, dim=0)
-            stacked.masked_fill_(_emerging.unsqueeze(0), 0.0)
-            (
-                r.GASS,
-                r.PGASS,
-                r.MRES,
-                r.ASRC,
-                r.DMI,
-                r.ADMI,
-            ) = stacked.unbind(0)
+            r.GASS[_emerging] = 0.0
+            r.PGASS[_emerging] = 0.0
+            r.MRES[_emerging] = 0.0
+            r.ASRC[_emerging] = 0.0
+            r.DMI[_emerging] = 0.0
+            r.ADMI[_emerging] = 0.0
 
         # runs regardless of _emerging value
         self.waterbalance.calc_rates(day, drv)
@@ -231,42 +219,42 @@ class WOFOST_TensorBatch(BatchTensorModel):
         self.npk_soil._on_APPLY_NPK(n, p, k)
         self.waterbalance._on_IRRIGATE(w)
 
-    def reset(self, day: date, inds: torch.Tensor = None) -> None:
+    def reset(self, inds: torch.Tensor = None) -> None:
         """Reset the model"""
         inds = torch.ones((self.num_models,), device=self.device).to(torch.bool) if inds is None else inds
 
         s = self.states
         r = self.rates
-        self.pheno.reset(day, inds=inds)
-        self.part.reset(day, inds=inds)
-        self.assim.reset(day, inds=inds)
-        self.mres.reset(day, inds=inds)
-        self.evtra.reset(day, inds=inds)
-        self.ro_dynamics.reset(day, inds=inds)
-        self.st_dynamics.reset(day, inds=inds)
-        self.so_dynamics.reset(day, inds=inds)
-        self.lv_dynamics.reset(day, inds=inds)
+        self.pheno.reset(inds=inds)
+        self.part.reset(inds=inds)
+        self.assim.reset(inds=inds)
+        self.mres.reset(inds=inds)
+        self.evtra.reset(inds=inds)
+        self.ro_dynamics.reset(inds=inds)
+        self.st_dynamics.reset(inds=inds)
+        self.so_dynamics.reset(inds=inds)
+        self.lv_dynamics.reset(inds=inds)
 
-        self.npk_crop_dynamics.reset(day, inds=inds)
-        self.npk_stress.reset(day, inds=inds)
+        self.npk_crop_dynamics.reset(inds=inds)
+        self.npk_stress.reset(inds=inds)
 
-        self.waterbalance.reset(day, inds=inds)
-        self.npk_soil.reset(day, inds=inds)
+        self.waterbalance.reset(inds=inds)
+        self.npk_soil.reset(inds=inds)
 
         TAGP = self.kiosk.TWLV + self.kiosk.TWST + self.kiosk.TWSO
 
-        s.TAGP = torch.where(inds, TAGP, s.TAGP)
-        s.GASST = torch.where(inds, 0.0, s.GASST)
-        s.MREST = torch.where(inds, 0.0, s.MREST)
-        s.CTRAT = torch.where(inds, 0.0, s.CTRAT)
-        s.CEVST = torch.where(inds, 0.0, s.CEVST)
+        s.TAGP[inds] = TAGP
+        s.GASST[inds] = 0.0
+        s.MREST[inds] = 0.0
+        s.CTRAT[inds] = 0.0
+        s.CEVST[inds] = 0.0
 
-        r.GASS = torch.where(inds, 0.0, r.GASS)
-        r.PGASS = torch.where(inds, 0.0, r.PGASS)
-        r.MRES = torch.where(inds, 0.0, r.MRES)
-        r.ASRC = torch.where(inds, 0.0, r.ASRC)
-        r.DMI = torch.where(inds, 0.0, r.DMI)
-        r.ADMI = torch.where(inds, 0.0, r.ADMI)
+        r.GASS[inds] = 0.0
+        r.PGASS[inds] = 0.0
+        r.MRES[inds] = 0.0
+        r.ASRC[inds] = 0.0
+        r.DMI[inds] = 0.0
+        r.ADMI[inds] = 0.0
 
         self.states._update_kiosk()
         self.rates._update_kiosk()

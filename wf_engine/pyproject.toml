@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 [project]
 name = "wf_engine"
 version = "1.0.0"
-dependencies = ["torch==2.9.1", "traitlets_pcse", "numpy", "pandas", "omegaconf", "requests"]
+dependencies = ["torch==2.9.1", "traitlets_pcse", "numpy", "pandas", "omegaconf", "requests", "tensordict"]
 requires-python = ">=3.10"
 authors = [
   {name = "Will Solow", email = "soloww@oregonstate.edu"},

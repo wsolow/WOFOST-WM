@@ -174,42 +174,23 @@ class WOFOST_Leaf_Dynamics_NPK_TensorBatch(BatchTensorModel):
 
         r.GLASOL = (r.GRLV * r.SLAT) * (laiexp_mask)
 
-        r.SLAT = torch.where(
-            laiexp_mask & (r.GRLV > 0.0),
-            torch.min(r.GLAIEX, r.GLASOL) / r.GRLV.clamp(min=EPS),
-            r.SLAT,
-        )
-        # Evaluate to 0 when _emerging
-        zero_fill = [
-            r.GRLV,
-            r.DSLV1,
-            r.DSLV2,
-            r.DSLV3,
-            r.DSLV4,
-            r.DSLV,
-            r.DALV,
-            r.DRLV,
-            r.SLAT,
-            r.FYSAGE,
-            r.GLAIEX,
-            r.GLASOL,
+        r.SLAT[laiexp_mask & (r.GRLV > 0.0)] = (torch.min(r.GLAIEX, r.GLASOL) / r.GRLV.clamp(min=EPS))[
+            laiexp_mask & (r.GRLV > 0.0)
         ]
-        stacked = torch.stack(zero_fill, dim=0)
-        stacked.masked_fill_(_emerging.unsqueeze(0), 0.0)
-        (
-            r.GRLV,
-            r.DSLV1,
-            r.DSLV2,
-            r.DSLV3,
-            r.DSLV4,
-            r.DSLV,
-            r.DALV,
-            r.DRLV,
-            r.SLAT,
-            r.FYSAGE,
-            r.GLAIEX,
-            r.GLASOL,
-        ) = stacked.unbind(0)
+
+        # Evaluate to 0 when _emerging
+        r.GRLV[_emerging] = 0.0
+        r.DSLV1[_emerging] = 0.0
+        r.DSLV2[_emerging] = 0.0
+        r.DSLV3[_emerging] = 0.0
+        r.DSLV4[_emerging] = 0.0
+        r.DSLV[_emerging] = 0.0
+        r.DALV[_emerging] = 0.0
+        r.DRLV[_emerging] = 0.0
+        r.SLAT[_emerging] = 0.0
+        r.FYSAGE[_emerging] = 0.0
+        r.GLAIEX[_emerging] = 0.0
+        r.GLASOL[_emerging] = 0.0
 
         self.rates._update_kiosk()
 
@@ -228,32 +209,27 @@ class WOFOST_Leaf_Dynamics_NPK_TensorBatch(BatchTensorModel):
         """
         batch_size, history_length = tLV.shape
 
-        tLV_new = tLV.clone()
-        tLVAGE_new = tLVAGE.clone()
-        tSLA_new = tSLA.clone()
-        tDRLV_new = tDRLV.clone()
-
         # Process from end to start (right to left)
         for i in reversed(range(history_length)):
-            remaining = tDRLV_new > 0
+            remaining = tDRLV > 0
 
             if not remaining.any():
                 break
-            LVweight = tLV_new[:, i]
+            LVweight = tLV[:, i]
 
             # Case 1: Full removal (demand >= LVweight)
-            full_remove = (tDRLV_new >= LVweight) & remaining
-            tDRLV_new = torch.where(full_remove, tDRLV_new - LVweight, tDRLV_new)  # Not sure about this line
-            tLV_new[:, i] = torch.where(full_remove, torch.tensor(0.0, device=tLV.device), tLV_new[:, i])
-            tLVAGE_new[:, i] = torch.where(full_remove, torch.tensor(0.0, device=tLVAGE.device), tLVAGE_new[:, i])
-            tSLA_new[:, i] = torch.where(full_remove, torch.tensor(0.0, device=tSLA_new.device), tSLA_new[:, i])
-            tLVPOINTER = torch.where(full_remove & (i < tLVPOINTER), tLVPOINTER - 1, tLVPOINTER)
+            full_remove = (tDRLV >= LVweight) & remaining
+            tDRLV[full_remove] = (tDRLV - LVweight)[full_remove]
+            tLV[full_remove, i] = 0.0
+            tLVAGE[full_remove, i] = 0.0
+            tSLA[full_remove, i] = 0.0
+            tLVPOINTER[full_remove & (i < tLVPOINTER)] = (tLVPOINTER - 1)[full_remove & (i < tLVPOINTER)]
 
             # Case 2: Partial removal (demand < LVweight)
-            partial_remove = (tDRLV_new < LVweight) & remaining
-            tLV_new[:, i] = torch.where(partial_remove, LVweight - tDRLV_new, tLV_new[:, i])
-            tDRLV_new = torch.where(partial_remove, torch.tensor(0.0, device=tDRLV.device), tDRLV_new)
-        return tLV_new, tLVAGE_new, tSLA_new, tLVPOINTER
+            partial_remove = (tDRLV < LVweight) & remaining
+            tLV[partial_remove, i] = (LVweight - tDRLV)[partial_remove]
+            tDRLV[partial_remove] = 0.0
+        return tLV, tLVAGE, tSLA, tLVPOINTER
 
     def integrate(self, day: date, delt: float = 1.0) -> None:
         """Integrate state rates to new state"""
@@ -297,7 +273,7 @@ class WOFOST_Leaf_Dynamics_NPK_TensorBatch(BatchTensorModel):
 
         self.states._update_kiosk()
 
-    def reset(self, day: date, inds: torch.Tensor = None) -> None:
+    def reset(self, inds: torch.Tensor = None) -> None:
         """Reset states and rates"""
         inds = torch.ones((self.num_models,), device=self.device).to(torch.bool) if inds is None else inds
 
@@ -327,32 +303,32 @@ class WOFOST_Leaf_Dynamics_NPK_TensorBatch(BatchTensorModel):
             PAI = k.PAI
         LAI = LASUM + SAI + PAI
 
-        self.LV = torch.where(inds.unsqueeze(1), LV, self.LV)
-        self.SLA = torch.where(inds.unsqueeze(1), SLA, self.SLA)
-        self.LVAGE = torch.where(inds.unsqueeze(1), LVAGE, self.LVAGE)
-        self.LVPOINTER = torch.where(inds, 1.0, self.LVPOINTER)
+        self.LV[inds] = LV
+        self.SLA[inds] = SLA
+        self.LVAGE[inds] = LVAGE
+        self.LVPOINTER[inds] = 1.0
 
-        s.LAIEM = torch.where(inds, LAIEM, s.LAIEM)
-        s.LASUM = torch.where(inds, LASUM, s.LASUM)
-        s.LAIEXP = torch.where(inds, LAIEXP, s.LAIEXP)
-        s.LAIMAX = torch.where(inds, LAIMAX, s.LAIMAX)
-        s.LAI = torch.where(inds, LAI, s.LAI)
-        s.WLV = torch.where(inds, WLV, s.WLV)
-        s.DWLV = torch.where(inds, DWLV, s.DWLV)
-        s.TWLV = torch.where(inds, TWLV, s.TWLV)
+        s.LAIEM[inds] = LAIEM
+        s.LASUM[inds] = LASUM
+        s.LAIEXP[inds] = LAIEXP
+        s.LAIMAX[inds] = LAIMAX
+        s.LAI[inds] = LAI
+        s.WLV[inds] = WLV
+        s.DWLV[inds] = DWLV
+        s.TWLV[inds] = TWLV
 
-        r.GRLV = torch.where(inds, 0.0, r.GRLV)
-        r.DSLV1 = torch.where(inds, 0.0, r.DSLV1)
-        r.DSLV2 = torch.where(inds, 0.0, r.DSLV2)
-        r.DSLV3 = torch.where(inds, 0.0, r.DSLV3)
-        r.DSLV4 = torch.where(inds, 0.0, r.DSLV4)
-        r.DSLV = torch.where(inds, 0.0, r.DSLV)
-        r.DALV = torch.where(inds, 0.0, r.DALV)
-        r.DRLV = torch.where(inds, 0.0, r.DRLV)
-        r.SLAT = torch.where(inds, 0.0, r.SLAT)
-        r.FYSAGE = torch.where(inds, 0.0, r.FYSAGE)
-        r.GLAIEX = torch.where(inds, 0.0, r.GLAIEX)
-        r.GLASOL = torch.where(inds, 0.0, r.GLASOL)
+        r.GRLV[inds] = 0.0
+        r.DSLV1[inds] = 0.0
+        r.DSLV2[inds] = 0.0
+        r.DSLV3[inds] = 0.0
+        r.DSLV4[inds] = 0.0
+        r.DSLV[inds] = 0.0
+        r.DALV[inds] = 0.0
+        r.DRLV[inds] = 0.0
+        r.SLAT[inds] = 0.0
+        r.FYSAGE[inds] = 0.0
+        r.GLAIEX[inds] = 0.0
+        r.GLASOL[inds] = 0.0
 
         self.states._update_kiosk()
         self.rates._update_kiosk()

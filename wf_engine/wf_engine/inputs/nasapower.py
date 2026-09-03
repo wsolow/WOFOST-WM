@@ -12,51 +12,18 @@ import datetime as dt
 import logging
 import os
 import pathlib
-from math import exp
+from typing import override
 
 import numpy as np
 import pandas as pd
 import requests
 import torch
+from tensordict import TensorDict
 
 from wf_engine.inputs.input_providers import SlotPickleMixin, WeatherDataProvider
-from wf_engine.inputs.weather_util import check_angstromAB, reference_ET
+from wf_engine.inputs.weather_util import MJ_to_J, check_angstromAB, mm_to_cm, reference_ET, tdew_to_hpa, to_date
 
 # Define some lambdas to take care of unit conversions.
-MJ_to_J = lambda x: x * 1e6
-mm_to_cm = lambda x: x / 10.0
-tdew_to_hpa = lambda x: ea_from_tdew(x) * 10.0
-to_date = lambda d: d.date()
-
-
-def ea_from_tdew(tdew: float) -> float:
-    """
-    Calculates actual vapour pressure, ea [kPa] from the dewpoint temperature
-    using equation (14) in the FAO paper. As the dewpoint temperature is the
-    temperature to which air needs to be cooled to make it saturated, the
-    actual vapour pressure is the saturation vapour pressure at the dewpoint
-    temperature. This method is preferable to calculating vapour pressure from
-    minimum temperature.
-
-    Taken from fao_et0.py written by Mark Richards
-
-    Reference:
-    Allen, R.G., Pereira, L.S., Raes, D. and Smith, M. (1998) Crop
-        evapotranspiration. Guidelines for computing crop water requirements,
-        FAO irrigation and drainage paper 56)
-
-    Arguments:
-    tdew - dewpoint temperature [deg C]
-    """
-    # Raise exception:
-    if tdew < -95.0 or tdew > 65.0:
-        # Are these reasonable bounds?
-        msg = "tdew=%g is not in range -95 to +60 deg C" % tdew
-        return 0
-
-    tmp = (17.27 * tdew) / (tdew + 237.3)
-    ea = 0.6108 * exp(tmp)
-    return ea
 
 
 class NASAWeatherDataContainer(SlotPickleMixin):
@@ -202,7 +169,7 @@ class NASAWeatherDataContainer(SlotPickleMixin):
                 setattr(self, attr, torch.tensor([getattr(self, attr)]).to(device))
 
 
-class NASAPowerWeatherDataProvider(WeatherDataProvider):
+class NASAPowerWeatherData(WeatherDataProvider):
     """WeatherDataProvider for using the NASA POWER database with PCSE
 
     :param latitude: latitude to request weather data for
@@ -342,7 +309,7 @@ class NASAPowerWeatherDataProvider(WeatherDataProvider):
         df_pcse = self._POWER_to_PCSE(df_power)
 
         # Start building the weather data containers
-        self._make_WeatherDataContainers(df_pcse.to_dict(orient="records"))
+        self._make_WeatherDataContainers(df_pcse)
 
         # dump contents to a cache file
         cache_filename = self._get_cache_filename(latitude, longitude)
@@ -423,26 +390,6 @@ class NASAPowerWeatherDataProvider(WeatherDataProvider):
         else:
             return None
 
-    def _get_cache_filename(self, latitude: float, longitude: float) -> str:
-        """Constructs the filename used for cache files given latitude and longitude
-
-        The latitude and longitude is coded into the filename by truncating on
-        0.1 degree. So the cache filename for a point with lat/lon 52.56/-124.78 will be:
-        NASAPowerWeatherDataProvider_LAT00525_LON-1247.cache
-        """
-
-        user_path = pathlib.Path(__file__).parent.resolve()
-        WEATHER_DATA_USER_HOME = os.path.join(user_path, ".weather_data")
-        METEO_CACHE_DIR = os.path.join(WEATHER_DATA_USER_HOME, "meteo_cache")
-
-        fname = "%s_LAT%05i_LON%05i.cache" % (
-            self.__class__.__name__,
-            int(latitude * 10),
-            int(longitude * 10),
-        )
-        cache_filename = os.path.join(METEO_CACHE_DIR, fname)
-        return cache_filename
-
     def _write_cache_file(self) -> None:
         """Writes the meteo data from NASA Power to a cache file."""
         cache_filename = self._get_cache_filename(self.latitude, self.longitude)
@@ -460,9 +407,9 @@ class NASAPowerWeatherDataProvider(WeatherDataProvider):
         except (OSError, EOFError):
             return False
 
-    def _make_WeatherDataContainers(self, recs: dict[str, float]) -> None:
+    def _make_WeatherDataContainers(self, df: pd.DataFrame) -> None:
         """Create a WeatherDataContainers from recs, compute ET and store the WDC's."""
-
+        recs = df.to_dict(orient="records")
         for rec in recs:
             # Reference evapotranspiration in mm/day
             try:
@@ -481,9 +428,9 @@ class NASAPowerWeatherDataProvider(WeatherDataProvider):
                 )
             except ValueError as e:
                 msg = (
-                    ("Failed to calculate reference ET values on %s. " % rec["DAY"])
-                    + ("With input values:\n %s.\n" % str(rec))
-                    + ("Due to error: %s" % e)
+                    ("Failed to calculate reference ET values on {}. ".format(rec["DAY"]))
+                    + (f"With input values:\n {rec!s}.\n")
+                    + (f"Due to error: {e}")
                 )
                 raise Exception(msg)
 
@@ -517,6 +464,79 @@ class NASAPowerWeatherDataProvider(WeatherDataProvider):
         return df_power
 
     def _POWER_to_PCSE(self, df_power: pd.DataFrame) -> pd.DataFrame:
+        raise NotImplementedError
+
+    def _make_WeatherDataContainers(self, df: pd.DataFrame) -> None:
+        raise NotImplementedError
+
+    def _get_cache_filename(self, latitude: float, longitude: float) -> str:
+        raise NotImplementedError
+
+
+class NASAPowerWeatherDataProvider(NASAPowerWeatherData):
+    def __init__(
+        self, latitude: float, longitude: float, force_update: bool = False, ETmodel: str = "PM", device="cpu"
+    ) -> None:
+
+        super().__init__(latitude, longitude, force_update, ETmodel, device)
+
+    def _get_cache_filename(self, latitude: float, longitude: float) -> str:
+        """Constructs the filename used for cache files given latitude and longitude
+
+        The latitude and longitude is coded into the filename by truncating on
+        0.1 degree. So the cache filename for a point with lat/lon 52.56/-124.78 will be:
+        NASAPowerWeatherDataProvider_LAT00525_LON-1247.cache
+        """
+
+        user_path = pathlib.Path(__file__).parent.resolve()
+        WEATHER_DATA_USER_HOME = os.path.join(user_path, ".weather_data")
+        METEO_CACHE_DIR = os.path.join(WEATHER_DATA_USER_HOME, "meteo_cache")
+
+        fname = "%s_LAT%05i_LON%05i.cache" % (
+            self.__class__.__name__,
+            int(latitude * 10),
+            int(longitude * 10),
+        )
+        cache_filename = os.path.join(METEO_CACHE_DIR, fname)
+        return cache_filename
+
+    def _make_WeatherDataContainers(self, df: pd.DataFrame) -> None:
+        """Create a WeatherDataContainers from recs, compute ET and store the WDC's."""
+        recs = df.to_dict(orient="records")
+        for rec in recs:
+            # Reference evapotranspiration in mm/day
+            try:
+                E0, ES0, ET0 = reference_ET(
+                    rec["DAY"],
+                    rec["LAT"],
+                    rec["ELEV"],
+                    rec["TMIN"],
+                    rec["TMAX"],
+                    rec["IRRAD"],
+                    rec["VAP"],
+                    rec["WIND"],
+                    self.angstA,
+                    self.angstB,
+                    self.ETmodel,
+                )
+            except ValueError as e:
+                msg = (
+                    ("Failed to calculate reference ET values on {}. ".format(rec["DAY"]))
+                    + (f"With input values:\n {rec!s}.\n")
+                    + (f"Due to error: {e}")
+                )
+                raise Exception(msg)
+
+            # update record with ET values value convert to cm/day
+            rec.update({"E0": E0 / 10.0, "ES0": ES0 / 10.0, "ET0": ET0 / 10.0, "IRRIG": 0.05})
+
+            # Build weather data container from dict 't'
+            wdc = NASAWeatherDataContainer(**rec)
+
+            # add wdc to dictionary for thisdate
+            self._store_WeatherDataContainer(wdc, wdc.DAY)
+
+    def _POWER_to_PCSE(self, df_power: pd.DataFrame) -> pd.DataFrame:
 
         # Convert POWER data to a dataframe with PCSE compatible inputs
         df_pcse = pd.DataFrame(
@@ -534,5 +554,127 @@ class NASAPowerWeatherDataProvider(WeatherDataProvider):
                 "ELEV": self.elevation,
             }
         )
+
+        return df_pcse
+
+
+class TensorNASAPowerWeatherDataProvider(NASAPowerWeatherData):
+    """Data provider for tensor version of NasaPower."""
+
+    def __init__(
+        self, latitude: float, longitude: float, force_update: bool = False, ETmodel: str = "PM", device="cpu"
+    ) -> None:
+
+        super().__init__(latitude, longitude, force_update, ETmodel, device)
+
+        self.store = TensorDict(self.store, device=self.device)
+
+    @override
+    def __call__(self, day: dt.datetime | dt.date | str | int, cultivar: int = -1) -> DFTensorWeatherDataContainer:
+        keydate = self.check_keydate(day)
+        # cultivar = self.check_cultivar(cultivar)
+
+        try:
+            if isinstance(keydate, np.ndarray):
+                slots = self.store[keydate[0], cultivar[0]].__slots__
+                if len(slots) == 0:
+                    self.store[keydate[0], cultivar[0]].__slots__ = list(
+                        self.store[keydate[0], cultivar[0]].__dict__.keys()
+                    )
+                    slots = self.store[keydate[0], cultivar[0]].__slots__
+                vals = dict(
+                    zip(
+                        slots,
+                        (
+                            [np.empty(shape=(len(keydate),)) for _ in range(len(slots))]
+                            if self.device == "np"
+                            else [torch.empty(size=(len(keydate),)).to(self.device) for _ in range(len(slots))]
+                        ),
+                    )
+                )
+                for i, key in enumerate(keydate):
+                    weather = self.store[key, cultivar[i]]
+                    for s in slots:
+                        if s == "DAY":
+                            continue
+                        vals[s][i] = getattr(weather, s)
+                return DFTensorWeatherDataContainer(device=self.device, **vals)
+            else:
+                return self.store[keydate, cultivar]
+        except KeyError:
+            msg = "No weather data for %s." % keydate
+            raise Exception(msg)
+
+    def _get_cache_filename(self, latitude: float, longitude: float) -> str:
+        """Constructs the filename used for cache files given latitude and longitude
+
+        The latitude and longitude is coded into the filename by truncating on
+        0.1 degree. So the cache filename for a point with lat/lon 52.56/-124.78 will be:
+        NASAPowerWeatherDataProvider_LAT00525_LON-1247.cache
+        """
+
+        user_path = pathlib.Path(__file__).parent.resolve()
+        WEATHER_DATA_USER_HOME = os.path.join(user_path, ".weather_data")
+        METEO_CACHE_DIR = os.path.join(WEATHER_DATA_USER_HOME, "meteo_cache")
+
+        fname = "%s_LAT%05i_LON%05i_tensor.cache" % (
+            self.__class__.__name__,
+            int(latitude * 10),
+            int(longitude * 10),
+        )
+        cache_filename = os.path.join(METEO_CACHE_DIR, fname)
+        return cache_filename
+
+    def _update_ref_et(self, df: pd.DataFrame):
+        """Update the E0, ES0, and ET0 values."""
+        for row in df.itertuples():
+            E0, ES0, ET0 = reference_ET(
+                row.DAY,
+                row.LAT,
+                row.ELEV,
+                row.TMIN,
+                row.TMAX,
+                row.IRRAD,
+                row.VAP,
+                row.WIND,
+                self.angstA,
+                self.angstB,
+                self.ETmodel,
+            )
+            df.loc[row.Index, "E0"] = E0 / 10.0
+            df.loc[row.Index, "ES0"] = ES0 / 10.0
+            df.loc[row.Index, "ET0"] = ET0 / 10.0
+
+    def _make_WeatherDataContainers(self, df: pd.DataFrame) -> None:
+        """Create a WeatherDataContainers from recs, compute ET and store the WDC's."""
+        self._update_ref_et(df)
+
+        data = torch.as_tensor(df.to_numpy(), device=self.device, dtype=torch.float32)
+        cols = df.columns
+        self.store = TensorDict({col: data[:, i] for i, col in enumerate(cols)}, device=self.device)
+
+    def _POWER_to_PCSE(self, df_power: pd.DataFrame) -> pd.DataFrame:
+
+        # Convert POWER data to a dataframe with PCSE compatible inputs
+        df_pcse = (
+            pd.DataFrame(
+                {
+                    "TMAX": df_power.T2M_MAX,
+                    "TMIN": df_power.T2M_MIN,
+                    "TEMP": df_power.T2M,
+                    "IRRAD": df_power.ALLSKY_SFC_SW_DWN.apply(MJ_to_J),
+                    "RAIN": df_power.PRECTOTCORR.apply(mm_to_cm),
+                    "WIND": df_power.WS2M,
+                    "VAP": df_power.T2MDEW.apply(tdew_to_hpa),
+                    # "DAY": df_power.DAY.apply(to_date),
+                    "LAT": self.latitude,
+                    "LON": self.longitude,
+                    "ELEV": self.elevation,
+                }
+            )
+            .reset_index()
+            .rename(columns={"index": "DAY"})
+        )
+        df_pcse["DAY"] = df_pcse["DAY"].astype("int")
 
         return df_pcse

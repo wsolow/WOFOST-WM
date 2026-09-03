@@ -6,7 +6,6 @@ Written by: Will Solow, 2025
 
 from datetime import date
 
-import numpy as np
 import torch
 from traitlets_pcse import Instance, List
 from wf_engine.inputs.input_providers import DFTensorWeatherDataContainer
@@ -109,7 +108,7 @@ class WaterbalanceFD_TensorBatch(BatchTensorModel):
 
         p = self.params
 
-        p.SM0 = torch.where(p.SM0 < p.SMW, p.SMW + 0.000001, p.SM0)
+        p.SM0[p.SM0 < p.SMW] = (p.SMW + 0.000001)[p.SM0 < p.SMW]
 
         SMLIM = torch.clamp(p.SMLIM, p.SMW, p.SM0)
 
@@ -131,7 +130,7 @@ class WaterbalanceFD_TensorBatch(BatchTensorModel):
         WLOWI = WLOW
         WWLOW = WC + WLOW
 
-        self.DSLR = torch.where((SM >= (p.SMW + 0.5 * (p.SMFCF - p.SMW))), 1.0, 5.0)
+        self.DSLR = 5.0 - 4.0 * (SM >= (p.SMW + 0.5 * (p.SMFCF - p.SMW)))
 
         self.RINold = torch.zeros(self.num_models, device=self.device)
         self._RIRR = torch.zeros(self.num_models, device=self.device)
@@ -175,6 +174,7 @@ class WaterbalanceFD_TensorBatch(BatchTensorModel):
         )
 
         self._increments_W = []
+        self.zero_tensor = torch.zeros(1, device=self.device)
 
     def calc_rates(self, day: date, drv: DFTensorWeatherDataContainer) -> None:
         """Calculate state rates for integration"""
@@ -195,16 +195,13 @@ class WaterbalanceFD_TensorBatch(BatchTensorModel):
             EVWMX = k.EVWMX
             EVSMX = k.EVSMX
 
-        r.EVW = torch.where(s.SS > 1, EVWMX, 0)
+        SS_mask = s.SS > 1
+        r.EVW = EVWMX * (SS_mask)
 
         EVSMXT = EVSMX * (torch.sqrt(self.DSLR + 1) - torch.sqrt(self.DSLR))
-        r.EVS = torch.where(
-            s.SS > 1,
-            0,
-            torch.where(self.RINold >= 1, EVSMX, torch.min(EVSMX, EVSMXT + self.RINold)),
-        )
+        r.EVS = (~(SS_mask)) * torch.where(self.RINold >= 1, EVSMX, torch.min(EVSMX, EVSMXT + self.RINold))
 
-        self.DSLR = torch.where(s.SS > 1, self.DSLR, torch.where(self.RINold >= 1, 1, self.DSLR + 1))
+        self.DSLR[~SS_mask] = torch.where(self.RINold >= 1, 1, self.DSLR + 1)
 
         RINPRE = torch.where(
             p.IFUNRN == 0,
@@ -212,16 +209,15 @@ class WaterbalanceFD_TensorBatch(BatchTensorModel):
             (1.0 - p.NOTINF * self.NINFTB(drv.RAIN)) * drv.RAIN,
         )
         RINPRE = RINPRE + r.RIRR + s.SS
-
-        RINPRE = torch.where(s.SS > 0.1, torch.min(p.SOPE, RINPRE + r.RIRR - r.EVW), RINPRE)
+        RINPRE[s.SS > 0.1] = (torch.min(p.SOPE, RINPRE + r.RIRR - r.EVW))[s.SS > 0.1]
 
         RD = self._determine_rooting_depth()
         WE = p.SMFCF * RD
 
-        PERC1 = torch.clamp((s.WC - WE) - r.WTRA - r.EVS, min=torch.zeros(1, device=self.device), max=p.SOPE)
+        PERC1 = torch.clamp((s.WC - WE) - r.WTRA - r.EVS, min=self.zero_tensor, max=p.SOPE)
 
         WELOW = p.SMFCF * (self.RDM - RD)
-        r.LOSS = torch.clamp((s.WLOW - WELOW + PERC1), torch.zeros(1, device=self.device), max=p.KSUB)
+        r.LOSS = torch.clamp((s.WLOW - WELOW + PERC1), min=self.zero_tensor, max=p.KSUB)
 
         PERC2 = ((self.RDM - RD) * p.SM0 - s.WLOW) + r.LOSS
         r.PERC = torch.min(PERC1, PERC2)
@@ -234,8 +230,8 @@ class WaterbalanceFD_TensorBatch(BatchTensorModel):
 
         Wtmp = s.WC + r.DW
 
-        r.EVS = torch.where(Wtmp < 0.0, r.EVS + Wtmp, r.EVS)
-        r.DW = torch.where(Wtmp < 0.0, -s.WC, r.DW)
+        r.EVS[Wtmp < 0.0] = (r.EVS + Wtmp)[Wtmp < 0.0]
+        r.DW[Wtmp < 0.0] = -s.WC[Wtmp < 0.0]
 
         SStmp = drv.RAIN + r.RIRR - r.EVW - r.RIN
         r.DSS = torch.min(SStmp, (p.SSMAX - s.SS))
@@ -262,10 +258,6 @@ class WaterbalanceFD_TensorBatch(BatchTensorModel):
         s.TSR = s.TSR + r.DTSR * delt
 
         s.WC = s.WC + r.DW * delt
-        assert torch.any(s.WC >= 0.0), "Negative amount of water in root zone on day %s: %s" % (
-            day,
-            s.WC,
-        )
 
         s.PERCT = s.PERCT + r.PERC * delt
         s.LOSST = s.LOSST + r.LOSS * delt
@@ -279,7 +271,7 @@ class WaterbalanceFD_TensorBatch(BatchTensorModel):
 
         s.SM = s.WC / (RD.clamp(min=EPS))
 
-        s.DSOS = torch.where(s.SM >= (p.SM0 - p.CRAIRC), s.DSOS + 1, s.DSOS)
+        s.DSOS = s.DSOS + (s.SM >= (p.SM0 - p.CRAIRC))
 
         self.RDold = RD
 
@@ -302,18 +294,17 @@ class WaterbalanceFD_TensorBatch(BatchTensorModel):
         s = self.states
         p = self.params
 
-        WDR = torch.zeros((self.num_models,)).to(self.device)
-
         WDR = torch.where(
             RDchange > 0.001,
             torch.min(s.WLOW, s.WLOW * RDchange / (p.RDMSOL - self.RDold).clamp(min=EPS)),
             s.WC * RDchange / (self.RDold.clamp(min=EPS)),
         )
-        s.WLOW = torch.where(WDR != 0.0, s.WLOW - WDR, s.WLOW)
-        s.WC = torch.where(WDR != 0.0, s.WC + WDR, s.WC)
-        s.WART = torch.where(WDR != 0.0, s.WART + WDR, s.WART)
+        WDR_mask = WDR != 0.0
+        s.WLOW[WDR_mask] = (s.WLOW - WDR)[WDR_mask]
+        s.WC[WDR_mask] = (s.WC + WDR)[WDR_mask]
+        s.WART[WDR_mask] = (s.WART + WDR)[WDR_mask]
 
-    def reset(self, day: date, inds: torch.Tensor = None) -> None:
+    def reset(self, inds: torch.Tensor = None) -> None:
         """Reset the model"""
         inds = torch.ones((self.num_models,), device=self.device).to(torch.bool) if inds is None else inds
 
@@ -321,14 +312,14 @@ class WaterbalanceFD_TensorBatch(BatchTensorModel):
         s = self.states
         r = self.rates
 
-        p.SM0 = torch.where(p.SM0 < p.SMW, p.SMW + 0.000001, p.SM0)
+        p.SM0[p.SM0 < p.SMW] = (p.SMW + 0.000001)[p.SM0 < p.SMW]
 
         SMLIM = torch.clamp(p.SMLIM, p.SMW, p.SM0)
 
-        RD = self.DEFAULT_RD
+        RD = torch.tile(self.DEFAULT_RD, (self.num_models,)).to(self.device)
         RDM = torch.max(RD, p.RDMSOL)
-        self.RDold = torch.where(inds, RD, self.RDold)
-        self.RDM = torch.where(inds, RDM, self.RDM)
+        self.RDold[inds] = RD
+        self.RDM[inds] = RDM
 
         SS = p.SSI
         SM = torch.clamp((p.SMW + p.WAV / (RD.clamp(min=EPS))), p.SMW, SMLIM)
@@ -343,47 +334,52 @@ class WaterbalanceFD_TensorBatch(BatchTensorModel):
         WLOWI = WLOW
         WWLOW = WC + WLOW
 
-        self.DSLR = torch.where(inds, torch.where((SM >= (p.SMW + 0.5 * (p.SMFCF - p.SMW))), 1.0, 5.0), self.DSLR)
+        self.DSLR[inds] = 5.0 - 4.0 * (SM >= (p.SMW + 0.5 * (p.SMFCF - p.SMW)))
 
         self.RINold = 0.0
-        NINFTB = np.tile([0.0, 0.0, 0.5, 0.0, 1.5, 1.0], self.num_models).astype(np.float32)
-        self.NINFTB = TensorBatchAfgen(np.reshape(NINFTB, (self.num_models, -1)).tolist())
+        NINFTB = (
+            torch.tile(torch.as_tensor([0.0, 0.0, 0.5, 0.0, 1.5, 1.0]), (self.num_models,))
+            .reshape((self.num_models, -1))
+            .to(self.device)
+            .to(torch.float32)
+        )
+        self.NINFTB = TensorBatchAfgen(NINFTB)
 
-        s.SM = torch.where(inds, SM, s.SM)
-        s.SS = torch.where(inds, SS, s.SS)
-        s.SSI = torch.where(inds, p.SSI, s.SSI)
-        s.WC = torch.where(inds, WC, s.WC)
-        s.WI = torch.where(inds, WI, s.WI)
-        s.WLOW = torch.where(inds, WLOW, s.WLOW)
-        s.WWLOW = torch.where(inds, WWLOW, s.WWLOW)
-        s.WLOWI = torch.where(inds, WLOWI, s.WLOWI)
-        s.WTRAT = torch.where(inds, 0.0, s.WTRAT)
-        s.EVST = torch.where(inds, 0.0, s.EVST)
-        s.EVWT = torch.where(inds, 0.0, s.EVWT)
-        s.TSR = torch.where(inds, 0.0, s.TSR)
-        s.RAINT = torch.where(inds, 0.0, s.RAINT)
-        s.WART = torch.where(inds, 0.0, s.WART)
-        s.TOTINF = torch.where(inds, 0.0, s.TOTINF)
-        s.TOTIRR = torch.where(inds, 0.0, s.TOTIRR)
-        s.DSOS = torch.where(inds, 0.0, s.DSOS)
-        s.PERCT = torch.where(inds, 0.0, s.PERCT)
-        s.LOSST = torch.where(inds, 0.0, s.LOSST)
-        s.WBALRT = torch.where(inds, 999.0, s.WBALRT)
-        s.WBALTT = torch.where(inds, -999.0, s.WBALTT)
-        s.TOTIRRIG = torch.where(inds, 0.0, s.TOTIRRIG)
+        s.SM[inds] = SM[inds]
+        s.SS[inds] = SS[inds]
+        s.SSI[inds] = p.SSI[inds]
+        s.WC[inds] = WC[inds]
+        s.WI[inds] = WI[inds]
+        s.WLOW[inds] = WLOW[inds]
+        s.WWLOW[inds] = WWLOW[inds]
+        s.WLOWI[inds] = WLOWI[inds]
+        s.WTRAT[inds] = 0.0
+        s.EVST[inds] = 0.0
+        s.EVWT[inds] = 0.0
+        s.TSR[inds] = 0.0
+        s.RAINT[inds] = 0.0
+        s.WART[inds] = 0.0
+        s.TOTINF[inds] = 0.0
+        s.TOTIRR[inds] = 0.0
+        s.DSOS[inds] = 0.0
+        s.PERCT[inds] = 0.0
+        s.LOSST[inds] = 0.0
+        s.WBALRT[inds] = 999.0
+        s.WBALTT[inds] = -999.0
+        s.TOTIRRIG[inds] = 0.0
 
-        r.EVS = torch.where(inds, 0.0, r.EVS)
-        r.EVW = torch.where(inds, 0.0, r.EVW)
-        r.WTRA = torch.where(inds, 0.0, r.WTRA)
-        r.RIN = torch.where(inds, 0.0, r.RIN)
-        r.RIRR = torch.where(inds, 0.0, r.RIRR)
-        r.PERC = torch.where(inds, 0.0, r.PERC)
-        r.LOSS = torch.where(inds, 0.0, r.LOSS)
-        r.DW = torch.where(inds, 0.0, r.DW)
-        r.DWLOW = torch.where(inds, 0.0, r.DWLOW)
-        r.DTSR = torch.where(inds, 0.0, r.DTSR)
-        r.DSS = torch.where(inds, 0.0, r.DSS)
-        r.DRAINT = torch.where(inds, 0.0, r.DRAINT)
+        r.EVS[inds] = 0.0
+        r.EVW[inds] = 0.0
+        r.WTRA[inds] = 0.0
+        r.RIN[inds] = 0.0
+        r.RIRR[inds] = 0.0
+        r.PERC[inds] = 0.0
+        r.LOSS[inds] = 0.0
+        r.DW[inds] = 0.0
+        r.DWLOW[inds] = 0.0
+        r.DTSR[inds] = 0.0
+        r.DSS[inds] = 0.0
+        r.DRAINT[inds] = 0.0
 
         self.states._update_kiosk()
         self.rates._update_kiosk()

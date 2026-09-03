@@ -2,6 +2,12 @@ MConfig:
     config_fpath: _config/_crop_config/
     model: WOFOST_TensorBatch
     model_parameters: wheat:Winter_Wheat_101
+    latitude: 52
+    longitude: 5
+    weather_input: [TEMP, TMIN, RAIN, IRRAD, DAYL, LAT, ET0, E0, ES0]
+    output_vars: [WSO]
+    start_date: 2023-01-01
+    num_models: 10
 WConfig:
     latitude: 52
     longitude: 5

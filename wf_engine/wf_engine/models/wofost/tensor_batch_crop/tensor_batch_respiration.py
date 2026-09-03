@@ -56,16 +56,16 @@ class WOFOST_Maintenance_Respiration_TensorBatch(BatchTensorModel):
         TEFF = p.Q10 ** ((drv.TEMP - 25.0) / 10.0)
         self.rates.PMRES = RMRES * TEFF
 
-        self.rates.PMRES = torch.where(_emerging, 0.0, self.rates.PMRES)
+        self.rates.PMRES[_emerging] = 0.0
 
         self.rates._update_kiosk()
 
         return self.rates.PMRES
 
-    def reset(self, day: date, inds: torch.Tensor = None) -> None:
+    def reset(self, inds: torch.Tensor = None) -> None:
         """Reset states and rates"""
 
-        self.rates.PMRES = torch.where(inds, 0.0, self.rates.PMRES)
+        self.rates.PMRES[inds] = 0.0
 
         self.rates._update_kiosk()
 

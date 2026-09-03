@@ -23,7 +23,7 @@ class Partitioning_NPK_TensorBatch(BatchTensorModel):
     with influence of NPK stress.
     """
 
-    _THRESHOLD_N_FLAG = Tensor(0.0)
+    _THRESHOLD_N_FLAG = Tensor(False)
     _THRESHOLD_N = Tensor(0.0)
 
     class Parameters(ParamTemplate):
@@ -59,7 +59,7 @@ class Partitioning_NPK_TensorBatch(BatchTensorModel):
         FS = self.params.FSTB(k.DVS)
         FO = self.params.FOTB(k.DVS)
 
-        self._THRESHOLD_N_FLAG = torch.zeros((self.num_models,)).to(self.device)
+        self._THRESHOLD_N_FLAG = torch.zeros((self.num_models,)).to(self.device).to(torch.bool)
         self._THRESHOLD_N = torch.zeros((self.num_models,)).to(self.device)
 
         self.states = self.StateVariables(
@@ -76,11 +76,11 @@ class Partitioning_NPK_TensorBatch(BatchTensorModel):
     def calc_rates(self, day: date, drv: DFTensorWeatherDataContainer, _emerging: torch.Tensor) -> None:
         """Return partitioning factors based on current DVS."""
 
-        self._THRESHOLD_N_FLAG = torch.where(self.kiosk.SURFACE_N > self.params.NTHRESH, 1.0, 0.0)
+        self._THRESHOLD_N_FLAG = (self.kiosk.SURFACE_N > self.params.NTHRESH).to(torch.bool)
         self._THRESHOLD_N = torch.where(self.kiosk.SURFACE_N > self.params.NTHRESH, self.kiosk.SURFACE_N, 0.0)
 
-        self._THRESHOLD_N_FLAG = torch.where(_emerging, 0.0, self._THRESHOLD_N_FLAG)
-        self._THRESHOLD_N = torch.where(_emerging, 0.0, self._THRESHOLD_N)
+        self._THRESHOLD_N_FLAG[_emerging] = False
+        self._THRESHOLD_N[_emerging] = 0.0
 
     def integrate(self, day: date, delt: float = 1.0) -> None:
         """
@@ -94,24 +94,25 @@ class Partitioning_NPK_TensorBatch(BatchTensorModel):
         FRTMOD = torch.clamp(1.0 / (k.RFTRA + 0.5).clamp(min=EPS), min=1.0)
         FLVMOD = torch.exp(-p.NPART * (1.0 - k.NNI))
 
+        RFTRA_mask = k.RFTRA < k.NNI
         s.FR = torch.where(
-            k.RFTRA < k.NNI,
+            RFTRA_mask,
             torch.clamp(p.FRTB(k.DVS) * FRTMOD, max=0.6),
             p.FRTB(k.DVS),
         )
-        s.FL = torch.where(k.RFTRA < k.NNI, p.FLTB(k.DVS), p.FLTB(k.DVS) * FLVMOD)
-        s.FS = torch.where(k.RFTRA < k.NNI, p.FSTB(k.DVS), p.FSTB(k.DVS) + p.FLTB(k.DVS) - s.FL)
+        s.FL = torch.where(RFTRA_mask, p.FLTB(k.DVS), p.FLTB(k.DVS) * FLVMOD)
+        s.FS = torch.where(RFTRA_mask, p.FSTB(k.DVS), p.FSTB(k.DVS) + p.FLTB(k.DVS) - s.FL)
         s.FO = p.FOTB(k.DVS)
 
         FSOMOD = 1 / torch.exp(-p.NPART * (1.0 - (self._THRESHOLD_N / p.NTHRESH).clamp(min=EPS)))
-        s.FO = torch.where(self._THRESHOLD_N_FLAG.to(torch.bool), p.FOTB(k.DVS) * FSOMOD, s.FO)
-        s.FL = torch.where(self._THRESHOLD_N_FLAG.to(torch.bool), p.FLTB(k.DVS) + p.FOTB(k.DVS) - s.FO, s.FL)
-        s.FS = torch.where(self._THRESHOLD_N_FLAG.to(torch.bool), p.FSTB(k.DVS), s.FS)
-        s.FR = torch.where(self._THRESHOLD_N_FLAG.to(torch.bool), p.FRTB(k.DVS), s.FR)
+        s.FO[self._THRESHOLD_N_FLAG] = (p.FOTB(k.DVS) * FSOMOD)[self._THRESHOLD_N_FLAG]
+        s.FL[self._THRESHOLD_N_FLAG] = (p.FLTB(k.DVS) + p.FOTB(k.DVS) - s.FO)[self._THRESHOLD_N_FLAG]
+        s.FS[self._THRESHOLD_N_FLAG] = p.FSTB(k.DVS)[self._THRESHOLD_N_FLAG]
+        s.FR[self._THRESHOLD_N_FLAG] = p.FRTB(k.DVS)[self._THRESHOLD_N_FLAG]
 
         s._update_kiosk()
 
-    def reset(self, day: date, inds: torch.Tensor = None) -> None:
+    def reset(self, inds: torch.Tensor = None) -> None:
         """Reset states and rates"""
         inds = torch.ones((self.num_models,), device=self.device).to(torch.bool) if inds is None else inds
 
@@ -122,13 +123,13 @@ class Partitioning_NPK_TensorBatch(BatchTensorModel):
         FS = self.params.FSTB(k.DVS)
         FO = self.params.FOTB(k.DVS)
 
-        self._THRESHOLD_N_FLAG = torch.where(inds, 0.0, self._THRESHOLD_N_FLAG)
-        self._THRESHOLD_N = torch.where(inds, 0.0, self._THRESHOLD_N)
+        self._THRESHOLD_N_FLAG[inds] = False
+        self._THRESHOLD_N[inds] = 0.0
 
-        s.FR = torch.where(inds, FR, s.FR)
-        s.FL = torch.where(inds, FL, s.FL)
-        s.FS = torch.where(inds, FS, s.FS)
-        s.FO = torch.where(inds, FO, s.FO)
+        s.FR[inds] = FR
+        s.FL[inds] = FL
+        s.FS[inds] = FS
+        s.FO[inds] = FO
 
         self.states._update_kiosk()
 

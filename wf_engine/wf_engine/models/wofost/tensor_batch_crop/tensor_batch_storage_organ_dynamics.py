@@ -85,9 +85,9 @@ class WOFOST_Storage_Organ_Dynamics_TensorBatch(BatchTensorModel):
         r.DRSO = s.WSO * torch.clamp(p.RDRSOB(k.DVS) + p.RDRSOF(drv.TEMP), min=0.0, max=1.0)
         r.GWSO = r.GRSO - r.DRSO
 
-        r.GRSO = torch.where(_emerging, 0.0, r.GRSO)
-        r.DRSO = torch.where(_emerging, 0.0, r.DRSO)
-        r.GWSO = torch.where(_emerging, 0.0, r.GWSO)
+        r.GRSO[_emerging] = 0.0
+        r.DRSO[_emerging] = 0.0
+        r.GWSO[_emerging] = 0.0
 
         self.rates._update_kiosk()
 
@@ -104,7 +104,7 @@ class WOFOST_Storage_Organ_Dynamics_TensorBatch(BatchTensorModel):
 
         self.states._update_kiosk()
 
-    def reset(self, day: date, inds: torch.Tensor = None) -> None:
+    def reset(self, inds: torch.Tensor = None) -> None:
         """Reset states and rates"""
         inds = torch.ones((self.num_models,), device=self.device).to(torch.bool) if inds is None else inds
 
@@ -120,14 +120,14 @@ class WOFOST_Storage_Organ_Dynamics_TensorBatch(BatchTensorModel):
 
         PAI = WSO * p.SPA(self.kiosk.DVS)
 
-        s.WSO = torch.where(inds, WSO, s.WSO)
-        s.DWSO = torch.where(inds, DWSO, s.DWSO)
-        s.TWSO = torch.where(inds, TWSO, s.TWSO)
-        s.PAI = torch.where(inds, PAI, s.PAI)
+        s.WSO[inds] = WSO
+        s.DWSO[inds] = DWSO
+        s.TWSO[inds] = TWSO
+        s.PAI[inds] = PAI
 
-        r.GRSO = torch.where(inds, 0.0, r.GRSO)
-        r.DRSO = torch.where(inds, 0.0, r.DRSO)
-        r.GWSO = torch.where(inds, 0.0, r.GWSO)
+        r.GRSO[inds] = 0.0
+        r.DRSO[inds] = 0.0
+        r.GWSO[inds] = 0.0
 
         self.states._update_kiosk()
         self.rates._update_kiosk()

@@ -146,20 +146,33 @@ class NPK_Crop_Dynamics_TensorBatch(BatchTensorModel):
         p = self.params
         k = self.kiosk
 
-        self.NAMOUNTLVI = NAMOUNTLV = k.WLV * p.NMAXLV_TB(k.DVS)
-        self.NAMOUNTSTI = NAMOUNTST = k.WST * p.NMAXLV_TB(k.DVS) * p.NMAXST_FR
-        self.NAMOUNTRTI = NAMOUNTRT = k.WRT * p.NMAXLV_TB(k.DVS) * p.NMAXRT_FR
-        self.NAMOUNTSOI = NAMOUNTSO = 0.0
+        NAMOUNTLV = k.WLV * p.NMAXLV_TB(k.DVS)
+        NAMOUNTST = k.WST * p.NMAXLV_TB(k.DVS) * p.NMAXST_FR
+        NAMOUNTRT = k.WRT * p.NMAXLV_TB(k.DVS) * p.NMAXRT_FR
+        NAMOUNTSO = torch.zeros(self.num_models, device=self.device)
 
-        self.PAMOUNTLVI = PAMOUNTLV = k.WLV * p.PMAXLV_TB(k.DVS)
-        self.PAMOUNTSTI = PAMOUNTST = k.WST * p.PMAXLV_TB(k.DVS) * p.PMAXST_FR
-        self.PAMOUNTRTI = PAMOUNTRT = k.WRT * p.PMAXLV_TB(k.DVS) * p.PMAXRT_FR
-        self.PAMOUNTSOI = PAMOUNTSO = 0.0
+        PAMOUNTLV = k.WLV * p.PMAXLV_TB(k.DVS)
+        PAMOUNTST = k.WST * p.PMAXLV_TB(k.DVS) * p.PMAXST_FR
+        PAMOUNTRT = k.WRT * p.PMAXLV_TB(k.DVS) * p.PMAXRT_FR
+        PAMOUNTSO = torch.zeros(self.num_models, device=self.device)
 
-        self.KAMOUNTLVI = KAMOUNTLV = k.WLV * p.KMAXLV_TB(k.DVS)
-        self.KAMOUNTSTI = KAMOUNTST = k.WST * p.KMAXLV_TB(k.DVS) * p.KMAXST_FR
-        self.KAMOUNTRTI = KAMOUNTRT = k.WRT * p.KMAXLV_TB(k.DVS) * p.KMAXRT_FR
-        self.KAMOUNTSOI = KAMOUNTSO = 0.0
+        KAMOUNTLV = k.WLV * p.KMAXLV_TB(k.DVS)
+        KAMOUNTST = k.WST * p.KMAXLV_TB(k.DVS) * p.KMAXST_FR
+        KAMOUNTRT = k.WRT * p.KMAXLV_TB(k.DVS) * p.KMAXRT_FR
+        KAMOUNTSO = torch.zeros(self.num_models, device=self.device)
+
+        self.NAMOUNTLVI = NAMOUNTLV.clone()
+        self.NAMOUNTSTI = NAMOUNTST.clone()
+        self.NAMOUNTRTI = NAMOUNTRT.clone()
+        self.NAMOUNTSOI = NAMOUNTSO.clone()
+        self.PAMOUNTLVI = PAMOUNTLV.clone()
+        self.PAMOUNTSTI = PAMOUNTST.clone()
+        self.PAMOUNTRTI = PAMOUNTRT.clone()
+        self.PAMOUNTSOI = PAMOUNTSO.clone()
+        self.KAMOUNTLVI = KAMOUNTLV.clone()
+        self.KAMOUNTSTI = KAMOUNTST.clone()
+        self.KAMOUNTRTI = KAMOUNTRT.clone()
+        self.KAMOUNTSOI = KAMOUNTSO.clone()
 
         self.states = self.StateVariables(
             num_models=self.num_models,
@@ -243,37 +256,37 @@ class NPK_Crop_Dynamics_TensorBatch(BatchTensorModel):
         r.RKLOSS = r.RKDEATHLV + r.RKDEATHST + r.RKDEATHRT
 
         # Evaluate to 0 when emerging
-        r.RNAMOUNTLV = torch.where(_emerging, 0.0, r.RNAMOUNTLV)
-        r.RPAMOUNTLV = torch.where(_emerging, 0.0, r.RPAMOUNTLV)
-        r.RKAMOUNTLV = torch.where(_emerging, 0.0, r.RKAMOUNTLV)
+        r.RNAMOUNTLV[_emerging] = 0.0
+        r.RPAMOUNTLV[_emerging] = 0.0
+        r.RKAMOUNTLV[_emerging] = 0.0
 
-        r.RNAMOUNTST = torch.where(_emerging, 0.0, r.RNAMOUNTST)
-        r.RPAMOUNTST = torch.where(_emerging, 0.0, r.RPAMOUNTST)
-        r.RKAMOUNTST = torch.where(_emerging, 0.0, r.RKAMOUNTST)
+        r.RNAMOUNTST[_emerging] = 0.0
+        r.RPAMOUNTST[_emerging] = 0.0
+        r.RKAMOUNTST[_emerging] = 0.0
 
-        r.RNAMOUNTRT = torch.where(_emerging, 0.0, r.RNAMOUNTRT)
-        r.RPAMOUNTRT = torch.where(_emerging, 0.0, r.RPAMOUNTRT)
-        r.RKAMOUNTRT = torch.where(_emerging, 0.0, r.RKAMOUNTRT)
+        r.RNAMOUNTRT[_emerging] = 0.0
+        r.RPAMOUNTRT[_emerging] = 0.0
+        r.RKAMOUNTRT[_emerging] = 0.0
 
-        r.RNAMOUNTSO = torch.where(_emerging, 0.0, r.RNAMOUNTSO)
-        r.RPAMOUNTSO = torch.where(_emerging, 0.0, r.RPAMOUNTSO)
-        r.RKAMOUNTSO = torch.where(_emerging, 0.0, r.RKAMOUNTSO)
+        r.RNAMOUNTSO[_emerging] = 0.0
+        r.RPAMOUNTSO[_emerging] = 0.0
+        r.RKAMOUNTSO[_emerging] = 0.0
 
-        r.RNDEATHLV = torch.where(_emerging, 0.0, r.RNDEATHLV)
-        r.RNDEATHST = torch.where(_emerging, 0.0, r.RNDEATHST)
-        r.RNDEATHRT = torch.where(_emerging, 0.0, r.RNDEATHRT)
+        r.RNDEATHLV[_emerging] = 0.0
+        r.RNDEATHST[_emerging] = 0.0
+        r.RNDEATHRT[_emerging] = 0.0
 
-        r.RPDEATHLV = torch.where(_emerging, 0.0, r.RPDEATHLV)
-        r.RPDEATHST = torch.where(_emerging, 0.0, r.RPDEATHST)
-        r.RPDEATHRT = torch.where(_emerging, 0.0, r.RPDEATHRT)
+        r.RPDEATHLV[_emerging] = 0.0
+        r.RPDEATHST[_emerging] = 0.0
+        r.RPDEATHRT[_emerging] = 0.0
 
-        r.RKDEATHLV = torch.where(_emerging, 0.0, r.RKDEATHLV)
-        r.RKDEATHST = torch.where(_emerging, 0.0, r.RKDEATHST)
-        r.RKDEATHRT = torch.where(_emerging, 0.0, r.RKDEATHRT)
+        r.RKDEATHLV[_emerging] = 0.0
+        r.RKDEATHST[_emerging] = 0.0
+        r.RKDEATHRT[_emerging] = 0.0
 
-        r.RNLOSS = torch.where(_emerging, 0.0, r.RNLOSS)
-        r.RPLOSS = torch.where(_emerging, 0.0, r.RPLOSS)
-        r.RKLOSS = torch.where(_emerging, 0.0, r.RKLOSS)
+        r.RNLOSS[_emerging] = 0.0
+        r.RPLOSS[_emerging] = 0.0
+        r.RKLOSS[_emerging] = 0.0
 
         self.rates._update_kiosk()
 
@@ -312,84 +325,82 @@ class NPK_Crop_Dynamics_TensorBatch(BatchTensorModel):
 
         self.states._update_kiosk()
 
-    def reset(self, day: date, inds: torch.Tensor = None) -> None:
+    def reset(self, inds: torch.Tensor = None) -> None:
         """Reset states and rates"""
         inds = torch.ones((self.num_models,), device=self.device).to(torch.bool) if inds is None else inds
 
-        self.translocation.reset(day, inds=inds)
-        self.demand_uptake.reset(day, inds=inds)
+        self.translocation.reset(inds=inds)
+        self.demand_uptake.reset(inds=inds)
 
         p = self.params
         s = self.states
         r = self.rates
         k = self.kiosk
 
-        self.NAMOUNTLVI = NAMOUNTLV = torch.where(inds, k.WLV * p.NMAXLV_TB(k.DVS), self.NAMOUNTLVI)
-        self.NAMOUNTSTI = NAMOUNTST = torch.where(inds, k.WST * p.NMAXLV_TB(k.DVS) * p.NMAXST_FR, self.NAMOUNTSTI)
-        self.NAMOUNTRTI = NAMOUNTRT = torch.where(inds, k.WRT * p.NMAXLV_TB(k.DVS) * p.NMAXRT_FR, self.NAMOUNTRTI)
-        self.NAMOUNTSOI = NAMOUNTSO = torch.where(inds, 0.0, self.NAMOUNTSOI)
+        self.NAMOUNTLVI[inds] = k.WLV * p.NMAXLV_TB(k.DVS)
+        self.NAMOUNTSTI[inds] = k.WST * p.NMAXLV_TB(k.DVS) * p.NMAXST_FR
+        self.NAMOUNTRTI[inds] = k.WRT * p.NMAXLV_TB(k.DVS) * p.NMAXRT_FR
+        self.NAMOUNTSOI[inds] = 0.0
+        self.PAMOUNTLVI[inds] = k.WLV * p.PMAXLV_TB(k.DVS)
+        self.PAMOUNTSTI[inds] = k.WST * p.PMAXLV_TB(k.DVS) * p.PMAXST_FR
+        self.PAMOUNTRTI[inds] = k.WRT * p.PMAXLV_TB(k.DVS) * p.PMAXRT_FR
+        self.PAMOUNTSOI[inds] = 0.0
+        self.KAMOUNTLVI[inds] = k.WLV * p.KMAXLV_TB(k.DVS)
+        self.KAMOUNTSTI[inds] = k.WST * p.KMAXLV_TB(k.DVS) * p.KMAXST_FR
+        self.KAMOUNTRTI[inds] = k.WRT * p.KMAXLV_TB(k.DVS) * p.KMAXRT_FR
+        self.KAMOUNTSOI[inds] = 0.0
 
-        self.PAMOUNTLVI = PAMOUNTLV = torch.where(inds, k.WLV * p.PMAXLV_TB(k.DVS), self.PAMOUNTLVI)
-        self.PAMOUNTSTI = PAMOUNTST = torch.where(inds, k.WST * p.PMAXLV_TB(k.DVS) * p.PMAXST_FR, self.PAMOUNTSTI)
-        self.PAMOUNTRTI = PAMOUNTRT = torch.where(inds, k.WRT * p.PMAXLV_TB(k.DVS) * p.PMAXRT_FR, self.PAMOUNTRTI)
-        self.PAMOUNTSOI = PAMOUNTSO = torch.where(inds, 0.0, self.PAMOUNTSOI)
+        s.NAMOUNTLV[inds] = self.NAMOUNTLVI
+        s.NAMOUNTST[inds] = self.NAMOUNTSTI
+        s.NAMOUNTRT[inds] = self.NAMOUNTRTI
+        s.NAMOUNTSO[inds] = self.NAMOUNTSOI
+        s.PAMOUNTLV[inds] = self.PAMOUNTLVI
+        s.PAMOUNTST[inds] = self.PAMOUNTSTI
+        s.PAMOUNTRT[inds] = self.PAMOUNTRTI
+        s.PAMOUNTSO[inds] = self.PAMOUNTSOI
+        s.KAMOUNTLV[inds] = self.KAMOUNTLVI
+        s.KAMOUNTST[inds] = self.KAMOUNTSTI
+        s.KAMOUNTRT[inds] = self.KAMOUNTRTI
+        s.KAMOUNTSO[inds] = self.KAMOUNTSOI
+        s.NUPTAKETOTAL[inds] = 0.0
+        s.PUPTAKETOTAL[inds] = 0.0
+        s.KUPTAKETOTAL[inds] = 0.0
+        s.NFIXTOTAL[inds] = 0.0
+        s.NlossesTotal[inds] = 0.0
+        s.PlossesTotal[inds] = 0.0
+        s.KlossesTotal[inds] = 0.0
 
-        self.KAMOUNTLVI = KAMOUNTLV = torch.where(inds, k.WLV * p.KMAXLV_TB(k.DVS), self.KAMOUNTLVI)
-        self.KAMOUNTSTI = KAMOUNTST = torch.where(inds, k.WST * p.KMAXLV_TB(k.DVS) * p.KMAXST_FR, self.KAMOUNTSTI)
-        self.KAMOUNTRTI = KAMOUNTRT = torch.where(inds, k.WRT * p.KMAXLV_TB(k.DVS) * p.KMAXRT_FR, self.KAMOUNTRTI)
-        self.KAMOUNTSOI = KAMOUNTSO = torch.where(inds, 0.0, self.KAMOUNTSOI)
+        r.RNAMOUNTLV[inds] = 0.0
+        r.RPAMOUNTLV[inds] = 0.0
+        r.RKAMOUNTLV[inds] = 0.0
 
-        s.NAMOUNTLV = torch.where(inds, NAMOUNTLV, s.NAMOUNTLV)
-        s.NAMOUNTST = torch.where(inds, NAMOUNTST, s.NAMOUNTST)
-        s.NAMOUNTRT = torch.where(inds, NAMOUNTRT, s.NAMOUNTRT)
-        s.NAMOUNTSO = torch.where(inds, NAMOUNTSO, s.NAMOUNTSO)
-        s.PAMOUNTLV = torch.where(inds, PAMOUNTLV, s.PAMOUNTLV)
-        s.PAMOUNTST = torch.where(inds, PAMOUNTST, s.PAMOUNTST)
-        s.PAMOUNTRT = torch.where(inds, PAMOUNTRT, s.PAMOUNTRT)
-        s.PAMOUNTSO = torch.where(inds, PAMOUNTSO, s.PAMOUNTSO)
-        s.KAMOUNTLV = torch.where(inds, KAMOUNTLV, s.KAMOUNTLV)
-        s.KAMOUNTST = torch.where(inds, KAMOUNTST, s.KAMOUNTST)
-        s.KAMOUNTRT = torch.where(inds, KAMOUNTRT, s.KAMOUNTRT)
-        s.KAMOUNTSO = torch.where(inds, KAMOUNTSO, s.KAMOUNTSO)
-        s.NUPTAKETOTAL = torch.where(inds, 0.0, s.NUPTAKETOTAL)
-        s.PUPTAKETOTAL = torch.where(inds, 0.0, s.PUPTAKETOTAL)
-        s.KUPTAKETOTAL = torch.where(inds, 0.0, s.KUPTAKETOTAL)
-        s.NFIXTOTAL = torch.where(inds, 0.0, s.NFIXTOTAL)
-        s.NlossesTotal = torch.where(inds, 0.0, s.NlossesTotal)
-        s.PlossesTotal = torch.where(inds, 0.0, s.PlossesTotal)
-        s.KlossesTotal = torch.where(inds, 0.0, s.KlossesTotal)
+        r.RNAMOUNTST[inds] = 0.0
+        r.RPAMOUNTST[inds] = 0.0
+        r.RKAMOUNTST[inds] = 0.0
 
-        r.RNAMOUNTLV = torch.where(inds, 0.0, r.RNAMOUNTLV)
-        r.RPAMOUNTLV = torch.where(inds, 0.0, r.RPAMOUNTLV)
-        r.RKAMOUNTLV = torch.where(inds, 0.0, r.RKAMOUNTLV)
+        r.RNAMOUNTRT[inds] = 0.0
+        r.RPAMOUNTRT[inds] = 0.0
+        r.RKAMOUNTRT[inds] = 0.0
 
-        r.RNAMOUNTST = torch.where(inds, 0.0, r.RNAMOUNTST)
-        r.RPAMOUNTST = torch.where(inds, 0.0, r.RPAMOUNTST)
-        r.RKAMOUNTST = torch.where(inds, 0.0, r.RKAMOUNTST)
+        r.RNAMOUNTSO[inds] = 0.0
+        r.RPAMOUNTSO[inds] = 0.0
+        r.RKAMOUNTSO[inds] = 0.0
 
-        r.RNAMOUNTRT = torch.where(inds, 0.0, r.RNAMOUNTRT)
-        r.RPAMOUNTRT = torch.where(inds, 0.0, r.RPAMOUNTRT)
-        r.RKAMOUNTRT = torch.where(inds, 0.0, r.RKAMOUNTRT)
+        r.RNDEATHLV[inds] = 0.0
+        r.RNDEATHST[inds] = 0.0
+        r.RNDEATHRT[inds] = 0.0
 
-        r.RNAMOUNTSO = torch.where(inds, 0.0, r.RNAMOUNTSO)
-        r.RPAMOUNTSO = torch.where(inds, 0.0, r.RPAMOUNTSO)
-        r.RKAMOUNTSO = torch.where(inds, 0.0, r.RKAMOUNTSO)
+        r.RPDEATHLV[inds] = 0.0
+        r.RPDEATHST[inds] = 0.0
+        r.RPDEATHRT[inds] = 0.0
 
-        r.RNDEATHLV = torch.where(inds, 0.0, r.RNDEATHLV)
-        r.RNDEATHST = torch.where(inds, 0.0, r.RNDEATHST)
-        r.RNDEATHRT = torch.where(inds, 0.0, r.RNDEATHRT)
+        r.RKDEATHLV[inds] = 0.0
+        r.RKDEATHST[inds] = 0.0
+        r.RKDEATHRT[inds] = 0.0
 
-        r.RPDEATHLV = torch.where(inds, 0.0, r.RPDEATHLV)
-        r.RPDEATHST = torch.where(inds, 0.0, r.RPDEATHST)
-        r.RPDEATHRT = torch.where(inds, 0.0, r.RPDEATHRT)
-
-        r.RKDEATHLV = torch.where(inds, 0.0, r.RKDEATHLV)
-        r.RKDEATHST = torch.where(inds, 0.0, r.RKDEATHST)
-        r.RKDEATHRT = torch.where(inds, 0.0, r.RKDEATHRT)
-
-        r.RNLOSS = torch.where(inds, 0.0, r.RNLOSS)
-        r.RPLOSS = torch.where(inds, 0.0, r.RPLOSS)
-        r.RKLOSS = torch.where(inds, 0.0, r.RKLOSS)
+        r.RNLOSS[inds] = 0.0
+        r.RPLOSS[inds] = 0.0
+        r.RKLOSS[inds] = 0.0
 
         self.states._update_kiosk()
         self.rates._update_kiosk()

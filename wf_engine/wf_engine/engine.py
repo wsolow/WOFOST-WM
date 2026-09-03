@@ -53,7 +53,7 @@ class BaseEngine(HasTraits):
         self.kiosk = VariableKiosk()
 
         self.output_vars = self.config["output_vars"]
-        self.input_vars = self.config["input_vars"]
+        self.input_vars = self.config["weather_input"]
 
         self.model_constr = get_models(f"{os.path.dirname(os.path.abspath(__file__))}/models")[config.model]
 

@@ -74,7 +74,7 @@ class Vernalisation_TensorBatch(BatchTensorModel):
         r.VERNFAC = 1.0 - mask.float() * (1.0 - clamp_val)
 
         mask = _VEGETATIVE & (DVS >= p.VERNDVS)
-        self._force_vernalisation = self._force_vernalisation.masked_fill(mask, 1.0)
+        self._force_vernalisation[mask] = 1.0
         self.rates._update_kiosk()
 
     def integrate(self, day: datetime.date, delt: float = 1.0, _VEGETATIVE: torch.Tensor = None) -> None:
@@ -90,20 +90,20 @@ class Vernalisation_TensorBatch(BatchTensorModel):
 
         self.states._update_kiosk()
 
-    def reset(self, day: datetime.date, inds: torch.Tensor = None):
+    def reset(self, inds: torch.Tensor = None):
         """Reset states and rates"""
         inds = torch.ones((self.num_models,), device=self.device).to(torch.bool) if inds is None else inds
 
         s = self.states
         r = self.rates
 
-        s.VERN = torch.where(inds, 0.0, s.VERN)
+        s.VERN[inds] = 0.0
 
-        r.VERNR = torch.where(inds, 0.0, r.VERNR)
-        r.VERNFAC = torch.where(inds, 0.0, r.VERNFAC)
+        r.VERNR[inds] = 0.0
+        r.VERNFAC[inds] = 0.0
 
-        self._force_vernalisation = torch.where(inds, 0.0, self._force_vernalisation)
-        self._IS_VERNALIZED = torch.where(inds, 0.0, self._IS_VERNALIZED)
+        self._force_vernalisation[inds] = 0.0
+        self._IS_VERNALIZED[inds] = 0.0
 
         self.states._update_kiosk()
         self.rates._update_kiosk()
@@ -257,9 +257,7 @@ class WOFOST_Phenology_TensorBatch(BatchTensorModel):
             1.0 - mask
         ) * p.DTSMTB(drv.TEMP)
 
-        r.DTSUME = torch.clamp(dtsum_update, min=self.zero_tensor, max=(p.TEFFMX - p.TBASEM)).masked_fill(
-            ~self._emerging, 0.0
-        )
+        r.DTSUME = torch.clamp(dtsum_update, min=self.zero_tensor, max=(p.TEFFMX - p.TBASEM)) * self._emerging
 
         r.DTSUM = (
             self._vegetative.float() * dtsum_update * VERNFAC * DVRED
@@ -297,28 +295,27 @@ class WOFOST_Phenology_TensorBatch(BatchTensorModel):
         self._STAGE[(self._mature & (s.DVS >= p.DVSEND))] = 5.0
         self.states._update_kiosk()
 
-    def reset(self, day: datetime.date, inds: torch.Tensor = None) -> None:
+    def reset(self, inds: torch.Tensor = None) -> None:
         """Reset model"""
         inds = torch.ones((self.num_models,), device=self.device).to(torch.bool) if inds is None else inds
 
         s = self.states
         r = self.rates
         DVS = -0.1
-        # self._STAGE = np.where(inds.cpu().numpy(), "emerging", self._STAGE)
-        self._STAGE = torch.where(inds, 1.0, self._STAGE)
+        self._STAGE[inds] = 1.0
 
-        s.DVS = torch.where(inds, DVS, s.DVS)
-        s.TSUM = torch.where(inds, 0.0, s.TSUM)
-        s.TSUME = torch.where(inds, 0.0, s.TSUME)
-        s.DATBE = torch.where(inds, 0.0, s.DATBE)
+        s.DVS[inds] = DVS
+        s.TSUM[inds] = 0.0
+        s.TSUME[inds] = 0.0
+        s.DATBE[inds] = 0.0
 
-        r.DTSUME = torch.where(inds, 0.0, r.DTSUME)
-        r.DTSUM = torch.where(inds, 0.0, r.DTSUM)
-        r.DVR = torch.where(inds, 0.0, r.DVR)
-        r.RDEM = torch.where(inds, 0.0, r.RDEM)
+        r.DTSUME[inds] = 0.0
+        r.DTSUM[inds] = 0.0
+        r.DVR[inds] = 0.0
+        r.RDEM[inds] = 0.0
 
         if torch.any(self.params.IDSL >= 2):
-            self.vernalisation.reset(day, inds=inds)
+            self.vernalisation.reset(inds=inds)
 
         self.states._update_kiosk()
         self.rates._update_kiosk()

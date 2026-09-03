@@ -1,8 +1,10 @@
 import os
 
 import gymnasium as gym
+import numpy as np
 import torch
 from omegaconf import DictConfig
+from wf_engine.inputs.nasapower import TensorNASAPowerWeatherDataProvider
 from wf_engine.models.states_rates import VariableKiosk
 from wf_engine.util import get_models, param_loader
 
@@ -26,6 +28,10 @@ class WofostEnv(gym.Env):
             num_models=self.num_envs,
         )
 
+        self.inputdataprovider = TensorNASAPowerWeatherDataProvider(
+            self.cfg.WConfig.latitude, self.cfg.WConfig.longitude, device=self.device
+        )
+
         self.weather_input = cfg.WConfig.weather_input
         self.output_vars = cfg.WConfig.output_vars
         self.fert_amount = cfg.EnvConfig.fert_amount
@@ -42,8 +48,11 @@ class WofostEnv(gym.Env):
         self.max_ep_len = cfg.EnvConfig.num_days
         self.curr_ep_step = torch.zeros(self.num_envs, device=self.device)
 
-    def reset(self) -> tuple[torch.Tensor, dict]:
-        pass
+    def reset(self, start_dates: np.ndarray) -> tuple[torch.Tensor, dict]:
+        """Reset the environment."""
+        self.start_dates = start_dates
+        self.model.reset()
+        return self._get_obs(self), {}
 
     def step(self, action: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor, dict]:
         """Step through the environment
@@ -70,9 +79,9 @@ class WofostEnv(gym.Env):
     def _run_model(self, num_days: int) -> None:
 
         # TODO build weather data provider
+        self.inputdataprovider()
         # self.model.calc_rates(day, drv)
         # self.model.integrate(day, 1.0)
-        pass
 
     def _get_obs(self) -> torch.Tensor:
         return self.model.get_output(self.weather_input + self.output_vars)

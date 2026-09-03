@@ -195,92 +195,80 @@ class NPK_Demand_Uptake_TensorBatch(BatchTensorModel):
         r.RPUPTAKESO = torch.min(r.PDEMANDSO, k.PTRANSLOCATABLE) / (p.TCPT.clamp(min=EPS))
         r.RKUPTAKESO = torch.min(r.KDEMANDSO, k.KTRANSLOCATABLE) / (p.TCKT.clamp(min=EPS))
 
-        NutrientLIMIT = torch.where(k.RFTRA > 0.01, 1.0, 0.0)
+        NutrientLIMIT = k.RFTRA > 0.01
 
         r.RNFIXATION = torch.clamp(p.NFIX_FR * r.NDEMAND, min=0.0) * NutrientLIMIT
-
-        r.RNUPTAKE = torch.where(
-            k.DVS < p.DVS_NPK_STOP,
-            (
-                torch.clamp(torch.min(r.NDEMAND - r.RNFIXATION, torch.min(k.NAVAIL, p.RNUPTAKEMAX)), min=0.0)
-                * NutrientLIMIT
-            ),
-            0.0,
-        )
-        r.RPUPTAKE = torch.where(
-            k.DVS < p.DVS_NPK_STOP,
-            (torch.clamp(torch.min(r.PDEMAND, torch.min(k.PAVAIL, p.RPUPTAKEMAX)), min=0.0) * NutrientLIMIT),
-            0.0,
-        )
-        r.RKUPTAKE = torch.where(
-            k.DVS < p.DVS_NPK_STOP,
-            (torch.clamp(torch.min(r.KDEMAND, torch.min(k.KAVAIL, p.RKUPTAKEMAX)), min=0.0) * NutrientLIMIT),
-            0.0,
+        DVS_mask = k.DVS < p.DVS_NPK_STOP
+        r.RNUPTAKE = (
+            DVS_mask
+            * torch.clamp(torch.min(r.NDEMAND - r.RNFIXATION, torch.min(k.NAVAIL, p.RNUPTAKEMAX)), min=0.0)
+            * NutrientLIMIT
         )
 
-        r.RNUPTAKELV = torch.where(
-            r.NDEMAND == 0.0,
-            0.0,
-            (r.NDEMANDLV / (r.NDEMAND.clamp(min=EPS))) * (r.RNUPTAKE + r.RNFIXATION),
-        )
-        r.RNUPTAKEST = torch.where(
-            r.NDEMAND == 0.0,
-            0.0,
-            (r.NDEMANDST / (r.NDEMAND.clamp(min=EPS))) * (r.RNUPTAKE + r.RNFIXATION),
-        )
-        r.RNUPTAKERT = torch.where(
-            r.NDEMAND == 0.0,
-            0.0,
-            (r.NDEMANDRT / (r.NDEMAND.clamp(min=EPS))) * (r.RNUPTAKE + r.RNFIXATION),
+        r.RPUPTAKE = DVS_mask * (
+            torch.clamp(torch.min(r.PDEMAND, torch.min(k.PAVAIL, p.RPUPTAKEMAX)), min=0.0) * NutrientLIMIT
         )
 
-        r.RPUPTAKELV = torch.where(r.PDEMAND == 0.0, 0.0, (r.PDEMANDLV / (r.PDEMAND.clamp(min=EPS))) * r.RPUPTAKE)
-        r.RPUPTAKEST = torch.where(r.PDEMAND == 0.0, 0.0, (r.PDEMANDST / (r.PDEMAND.clamp(min=EPS))) * r.RPUPTAKE)
-        r.RPUPTAKERT = torch.where(r.PDEMAND == 0.0, 0.0, (r.PDEMANDRT / (r.PDEMAND.clamp(min=EPS))) * r.RPUPTAKE)
+        r.RKUPTAKE = DVS_mask * (
+            torch.clamp(torch.min(r.KDEMAND, torch.min(k.KAVAIL, p.RKUPTAKEMAX)), min=0.0) * NutrientLIMIT
+        )
 
-        r.RKUPTAKELV = torch.where(r.KDEMAND == 0.0, 0.0, (r.KDEMANDLV / (r.KDEMAND.clamp(min=EPS))) * r.RKUPTAKE)
-        r.RKUPTAKEST = torch.where(r.KDEMAND == 0.0, 0.0, (r.KDEMANDST / (r.KDEMAND.clamp(min=EPS))) * r.RKUPTAKE)
-        r.RKUPTAKERT = torch.where(r.KDEMAND == 0.0, 0.0, (r.KDEMANDRT / (r.KDEMAND.clamp(min=EPS))) * r.RKUPTAKE)
+        N_mask = r.NDEMAND == 0.0
+        P_mask = r.PDEMAND == 0.0
+        K_mask = r.KDEMAND == 0.0
+        r.RNUPTAKELV[~N_mask] = ((r.NDEMANDLV / (r.NDEMAND.clamp(min=EPS))) * (r.RNUPTAKE + r.RNFIXATION))[~N_mask]
+
+        r.RNUPTAKEST[~N_mask] = ((r.NDEMANDST / (r.NDEMAND.clamp(min=EPS))) * (r.RNUPTAKE + r.RNFIXATION))[~N_mask]
+
+        r.RNUPTAKERT[~N_mask] = ((r.NDEMANDRT / (r.NDEMAND.clamp(min=EPS))) * (r.RNUPTAKE + r.RNFIXATION))[~N_mask]
+
+        r.RPUPTAKELV[~P_mask] = ((r.PDEMANDLV / (r.PDEMAND.clamp(min=EPS))) * r.RPUPTAKE)[~P_mask]
+        r.RPUPTAKEST[~P_mask] = ((r.PDEMANDST / (r.PDEMAND.clamp(min=EPS))) * r.RPUPTAKE)[~P_mask]
+        r.RPUPTAKERT[~P_mask] = ((r.PDEMANDRT / (r.PDEMAND.clamp(min=EPS))) * r.RPUPTAKE)[~P_mask]
+
+        r.RKUPTAKELV[~K_mask] = ((r.KDEMANDLV / (r.KDEMAND.clamp(min=EPS))) * r.RKUPTAKE)[~K_mask]
+        r.RKUPTAKEST[~K_mask] = ((r.KDEMANDST / (r.KDEMAND.clamp(min=EPS))) * r.RKUPTAKE)[~K_mask]
+        r.RKUPTAKERT[~K_mask] = ((r.KDEMANDRT / (r.KDEMAND.clamp(min=EPS))) * r.RKUPTAKE)[~K_mask]
 
         # Set to 0 based on _emerging
-        r.RNUPTAKELV = torch.where(_emerging, 0.0, r.RNUPTAKELV)
-        r.RNUPTAKEST = torch.where(_emerging, 0.0, r.RNUPTAKEST)
-        r.RNUPTAKERT = torch.where(_emerging, 0.0, r.RNUPTAKERT)
-        r.RNUPTAKESO = torch.where(_emerging, 0.0, r.RNUPTAKESO)
+        r.RNUPTAKELV[_emerging] = 0.0
+        r.RNUPTAKEST[_emerging] = 0.0
+        r.RNUPTAKERT[_emerging] = 0.0
+        r.RNUPTAKESO[_emerging] = 0.0
 
-        r.RPUPTAKELV = torch.where(_emerging, 0.0, r.RPUPTAKELV)
-        r.RPUPTAKEST = torch.where(_emerging, 0.0, r.RPUPTAKEST)
-        r.RPUPTAKERT = torch.where(_emerging, 0.0, r.RPUPTAKERT)
-        r.RPUPTAKESO = torch.where(_emerging, 0.0, r.RPUPTAKESO)
+        r.RPUPTAKELV[_emerging] = 0.0
+        r.RPUPTAKEST[_emerging] = 0.0
+        r.RPUPTAKERT[_emerging] = 0.0
+        r.RPUPTAKESO[_emerging] = 0.0
 
-        r.RKUPTAKELV = torch.where(_emerging, 0.0, r.RKUPTAKELV)
-        r.RKUPTAKEST = torch.where(_emerging, 0.0, r.RKUPTAKEST)
-        r.RKUPTAKERT = torch.where(_emerging, 0.0, r.RKUPTAKERT)
-        r.RKUPTAKESO = torch.where(_emerging, 0.0, r.RKUPTAKESO)
+        r.RKUPTAKELV[_emerging] = 0.0
+        r.RKUPTAKEST[_emerging] = 0.0
+        r.RKUPTAKERT[_emerging] = 0.0
+        r.RKUPTAKESO[_emerging] = 0.0
 
-        r.RNUPTAKE = torch.where(_emerging, 0.0, r.RNUPTAKE)
-        r.RPUPTAKE = torch.where(_emerging, 0.0, r.RPUPTAKE)
-        r.RKUPTAKE = torch.where(_emerging, 0.0, r.RKUPTAKE)
-        r.RNFIXATION = torch.where(_emerging, 0.0, r.RNFIXATION)
+        r.RNUPTAKE[_emerging] = 0.0
+        r.RPUPTAKE[_emerging] = 0.0
+        r.RKUPTAKE[_emerging] = 0.0
+        r.RNFIXATION[_emerging] = 0.0
 
-        r.NDEMANDLV = torch.where(_emerging, 0.0, r.NDEMANDLV)
-        r.NDEMANDST = torch.where(_emerging, 0.0, r.NDEMANDST)
-        r.NDEMANDRT = torch.where(_emerging, 0.0, r.NDEMANDRT)
-        r.NDEMANDSO = torch.where(_emerging, 0.0, r.NDEMANDSO)
+        r.NDEMANDLV[_emerging] = 0.0
+        r.NDEMANDST[_emerging] = 0.0
+        r.NDEMANDRT[_emerging] = 0.0
+        r.NDEMANDSO[_emerging] = 0.0
 
-        r.PDEMANDLV = torch.where(_emerging, 0.0, r.PDEMANDLV)
-        r.PDEMANDST = torch.where(_emerging, 0.0, r.PDEMANDST)
-        r.PDEMANDRT = torch.where(_emerging, 0.0, r.PDEMANDRT)
-        r.PDEMANDSO = torch.where(_emerging, 0.0, r.PDEMANDSO)
+        r.PDEMANDLV[_emerging] = 0.0
+        r.PDEMANDST[_emerging] = 0.0
+        r.PDEMANDRT[_emerging] = 0.0
+        r.PDEMANDSO[_emerging] = 0.0
 
-        r.KDEMANDLV = torch.where(_emerging, 0.0, r.KDEMANDLV)
-        r.KDEMANDST = torch.where(_emerging, 0.0, r.KDEMANDST)
-        r.KDEMANDRT = torch.where(_emerging, 0.0, r.KDEMANDRT)
-        r.KDEMANDSO = torch.where(_emerging, 0.0, r.KDEMANDSO)
+        r.KDEMANDLV[_emerging] = 0.0
+        r.KDEMANDST[_emerging] = 0.0
+        r.KDEMANDRT[_emerging] = 0.0
+        r.KDEMANDSO[_emerging] = 0.0
 
-        r.NDEMAND = torch.where(_emerging, 0.0, r.NDEMAND)
-        r.PDEMAND = torch.where(_emerging, 0.0, r.PDEMAND)
-        r.KDEMAND = torch.where(_emerging, 0.0, r.KDEMAND)
+        r.NDEMAND[_emerging] = 0.0
+        r.PDEMAND[_emerging] = 0.0
+        r.KDEMAND[_emerging] = 0.0
 
         self.rates._update_kiosk()
 
@@ -318,49 +306,49 @@ class NPK_Demand_Uptake_TensorBatch(BatchTensorModel):
 
         return max_NPK_conc
 
-    def reset(self, day: date, inds: torch.Tensor = None) -> None:
+    def reset(self, inds: torch.Tensor = None) -> None:
         """Reset states and rates"""
         inds = torch.ones((self.num_models,), device=self.device).to(torch.bool) if inds is None else inds
         r = self.rates
 
-        r.RNUPTAKELV = torch.where(inds, 0.0, r.RNUPTAKELV)
-        r.RNUPTAKEST = torch.where(inds, 0.0, r.RNUPTAKEST)
-        r.RNUPTAKERT = torch.where(inds, 0.0, r.RNUPTAKERT)
-        r.RNUPTAKESO = torch.where(inds, 0.0, r.RNUPTAKESO)
+        r.RNUPTAKELV[inds] = 0.0
+        r.RNUPTAKEST[inds] = 0.0
+        r.RNUPTAKERT[inds] = 0.0
+        r.RNUPTAKESO[inds] = 0.0
 
-        r.RPUPTAKELV = torch.where(inds, 0.0, r.RPUPTAKELV)
-        r.RPUPTAKEST = torch.where(inds, 0.0, r.RPUPTAKEST)
-        r.RPUPTAKERT = torch.where(inds, 0.0, r.RPUPTAKERT)
-        r.RPUPTAKESO = torch.where(inds, 0.0, r.RPUPTAKESO)
+        r.RPUPTAKELV[inds] = 0.0
+        r.RPUPTAKEST[inds] = 0.0
+        r.RPUPTAKERT[inds] = 0.0
+        r.RPUPTAKESO[inds] = 0.0
 
-        r.RKUPTAKELV = torch.where(inds, 0.0, r.RKUPTAKELV)
-        r.RKUPTAKEST = torch.where(inds, 0.0, r.RKUPTAKEST)
-        r.RKUPTAKERT = torch.where(inds, 0.0, r.RKUPTAKERT)
-        r.RKUPTAKESO = torch.where(inds, 0.0, r.RKUPTAKESO)
+        r.RKUPTAKELV[inds] = 0.0
+        r.RKUPTAKEST[inds] = 0.0
+        r.RKUPTAKERT[inds] = 0.0
+        r.RKUPTAKESO[inds] = 0.0
 
-        r.RNUPTAKE = torch.where(inds, 0.0, r.RNUPTAKE)
-        r.RPUPTAKE = torch.where(inds, 0.0, r.RPUPTAKE)
-        r.RKUPTAKE = torch.where(inds, 0.0, r.RKUPTAKE)
-        r.RNFIXATION = torch.where(inds, 0.0, r.RNFIXATION)
+        r.RNUPTAKE[inds] = 0.0
+        r.RPUPTAKE[inds] = 0.0
+        r.RKUPTAKE[inds] = 0.0
+        r.RNFIXATION[inds] = 0.0
 
-        r.NDEMANDLV = torch.where(inds, 0.0, r.NDEMANDLV)
-        r.NDEMANDST = torch.where(inds, 0.0, r.NDEMANDST)
-        r.NDEMANDRT = torch.where(inds, 0.0, r.NDEMANDRT)
-        r.NDEMANDSO = torch.where(inds, 0.0, r.NDEMANDSO)
+        r.NDEMANDLV[inds] = 0.0
+        r.NDEMANDST[inds] = 0.0
+        r.NDEMANDRT[inds] = 0.0
+        r.NDEMANDSO[inds] = 0.0
 
-        r.PDEMANDLV = torch.where(inds, 0.0, r.PDEMANDLV)
-        r.PDEMANDST = torch.where(inds, 0.0, r.PDEMANDST)
-        r.PDEMANDRT = torch.where(inds, 0.0, r.PDEMANDRT)
-        r.PDEMANDSO = torch.where(inds, 0.0, r.PDEMANDSO)
+        r.PDEMANDLV[inds] = 0.0
+        r.PDEMANDST[inds] = 0.0
+        r.PDEMANDRT[inds] = 0.0
+        r.PDEMANDSO[inds] = 0.0
 
-        r.KDEMANDLV = torch.where(inds, 0.0, r.KDEMANDLV)
-        r.KDEMANDST = torch.where(inds, 0.0, r.KDEMANDST)
-        r.KDEMANDRT = torch.where(inds, 0.0, r.KDEMANDRT)
-        r.KDEMANDSO = torch.where(inds, 0.0, r.KDEMANDSO)
+        r.KDEMANDLV[inds] = 0.0
+        r.KDEMANDST[inds] = 0.0
+        r.KDEMANDRT[inds] = 0.0
+        r.KDEMANDSO[inds] = 0.0
 
-        r.NDEMAND = torch.where(inds, 0.0, r.NDEMAND)
-        r.PDEMAND = torch.where(inds, 0.0, r.PDEMAND)
-        r.KDEMAND = torch.where(inds, 0.0, r.KDEMAND)
+        r.NDEMAND[inds] = 0.0
+        r.PDEMAND[inds] = 0.0
+        r.KDEMAND[inds] = 0.0
 
         r._update_kiosk()
 

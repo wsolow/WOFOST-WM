@@ -111,15 +111,15 @@ class WOFOST_Root_Dynamics_TensorBatch(BatchTensorModel):
 
         r.RR = torch.min((s.RDM - s.RD), p.RRI)
 
-        r.RR = torch.where(k.FR == 0.0, 0.0, r.RR)
+        r.RR[k.FR == 0.0] = 0.0
 
-        r.RR = torch.where(_emerging, 0.0, r.RR)
-        r.GRRT = torch.where(_emerging, 0.0, r.GRRT)
-        r.DRRT1 = torch.where(_emerging, 0.0, r.DRRT1)
-        r.DRRT2 = torch.where(_emerging, 0.0, r.DRRT2)
-        r.DRRT3 = torch.where(_emerging, 0.0, r.DRRT3)
-        r.DRRT = torch.where(_emerging, 0.0, r.DRRT)
-        r.GWRT = torch.where(_emerging, 0.0, r.GWRT)
+        r.RR[_emerging] = 0.0
+        r.GRRT[_emerging] = 0.0
+        r.DRRT1[_emerging] = 0.0
+        r.DRRT2[_emerging] = 0.0
+        r.DRRT3[_emerging] = 0.0
+        r.DRRT[_emerging] = 0.0
+        r.GWRT[_emerging] = 0.0
 
         self.rates._update_kiosk()
 
@@ -135,7 +135,7 @@ class WOFOST_Root_Dynamics_TensorBatch(BatchTensorModel):
 
         self.states._update_kiosk()
 
-    def reset(self, day: date, inds: torch.Tensor = None) -> None:
+    def reset(self, inds: torch.Tensor = None) -> None:
         """Reset all states and rates to initial values"""
         inds = torch.ones((self.num_models,), device=self.device).to(torch.bool) if inds is None else inds
 
@@ -151,19 +151,19 @@ class WOFOST_Root_Dynamics_TensorBatch(BatchTensorModel):
         DWRT = 0.0
         TWRT = WRT + DWRT
 
-        s.RD = torch.where(inds, RD, s.RD)
-        s.RDM = torch.where(inds, RDM, s.RDM)
-        s.WRT = torch.where(inds, WRT, s.WRT)
-        s.DWRT = torch.where(inds, DWRT, s.DWRT)
-        s.TWRT = torch.where(inds, TWRT, s.TWRT)
+        s.RD[inds] = RD[inds]
+        s.RDM[inds] = RDM[inds]
+        s.WRT[inds] = WRT[inds]
+        s.DWRT[inds] = 0.0
+        s.TWRT[inds] = TWRT[inds]
 
-        r.RR = torch.where(inds, 0.0, r.RR)
-        r.GRRT = torch.where(inds, 0.0, r.GRRT)
-        r.DRRT1 = torch.where(inds, 0.0, r.DRRT1)
-        r.DRRT2 = torch.where(inds, 0.0, r.DRRT2)
-        r.DRRT3 = torch.where(inds, 0.0, r.DRRT3)
-        r.DRRT = torch.where(inds, 0.0, r.DRRT)
-        r.GWRT = torch.where(inds, 0.0, r.GWRT)
+        r.RR[inds] = 0.0
+        r.GRRT[inds] = 0.0
+        r.DRRT1[inds] = 0.0
+        r.DRRT2[inds] = 0.0
+        r.DRRT3[inds] = 0.0
+        r.DRRT[inds] = 0.0
+        r.GWRT[inds] = 0.0
 
         self.states._update_kiosk()
         self.rates._update_kiosk()

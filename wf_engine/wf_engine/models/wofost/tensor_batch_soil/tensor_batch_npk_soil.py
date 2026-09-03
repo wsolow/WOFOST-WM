@@ -159,9 +159,10 @@ class NPK_Soil_TensorBatch(BatchTensorModel):
         r.FERT_P_SUPPLY = self._FERT_P_SUPPLY
         r.FERT_K_SUPPLY = self._FERT_K_SUPPLY
 
-        r.RRUNOFF_N = s.SURFACE_N * p.RNPKRUNOFF(k.DTSR)
-        r.RRUNOFF_P = s.SURFACE_P * p.RNPKRUNOFF(k.DTSR)
-        r.RRUNOFF_K = s.SURFACE_K * p.RNPKRUNOFF(k.DTSR)
+        RUNOFF = p.RNPKRUNOFF(k.DTSR)
+        r.RRUNOFF_N = s.SURFACE_N * RUNOFF
+        r.RRUNOFF_P = s.SURFACE_P * RUNOFF
+        r.RRUNOFF_K = s.SURFACE_K * RUNOFF
 
         r.RNSUBSOIL = torch.min(p.RNSOILMAX, s.SURFACE_N * p.RNABSORPTION)
         r.RPSUBSOIL = torch.min(p.RPSOILMAX, s.SURFACE_P * p.RPABSORPTION)
@@ -226,56 +227,56 @@ class NPK_Soil_TensorBatch(BatchTensorModel):
             self._FERT_K_SUPPLY = K_amount * K_recovery
             s.TOTK = s.TOTK + K_amount
 
-    def reset(self, day: date, inds: torch.Tensor = None) -> None:
+    def reset(self, inds: torch.Tensor = None) -> None:
         """Reset the model"""
         inds = torch.ones((self.num_models,), device=self.device).to(torch.bool) if inds is None else inds
 
         p = self.params
         s = self.states
         r = self.rates
-        self.NSOILI = torch.where(inds, p.NSOILBASE, self.NSOILI)
-        self.PSOILI = torch.where(inds, p.PSOILBASE, self.PSOILI)
-        self.KSOILI = torch.where(inds, p.KSOILBASE, self.KSOILI)
+        self.NSOILI[inds] = p.NSOILBASE[inds]
+        self.PSOILI[inds] = p.PSOILBASE[inds]
+        self.KSOILI[inds] = p.KSOILBASE[inds]
 
-        s.SURFACE_N = torch.where(inds, 0.0, s.SURFACE_N)
-        s.SURFACE_P = torch.where(inds, 0.0, s.SURFACE_P)
-        s.SURFACE_K = torch.where(inds, 0.0, s.SURFACE_K)
+        s.SURFACE_N[inds] = 0.0
+        s.SURFACE_P[inds] = 0.0
+        s.SURFACE_K[inds] = 0.0
 
-        s.TOTN_RUNOFF = torch.where(inds, 0.0, s.TOTN_RUNOFF)
-        s.TOTP_RUNOFF = torch.where(inds, 0.0, s.TOTP_RUNOFF)
-        s.TOTK_RUNOFF = torch.where(inds, 0.0, s.TOTK_RUNOFF)
+        s.TOTN_RUNOFF[inds] = 0.0
+        s.TOTP_RUNOFF[inds] = 0.0
+        s.TOTK_RUNOFF[inds] = 0.0
 
-        s.NSOIL = torch.where(inds, p.NSOILBASE, s.NSOIL)
-        s.PSOIL = torch.where(inds, p.PSOILBASE, s.PSOIL)
-        s.KSOIL = torch.where(inds, p.KSOILBASE, s.KSOIL)
+        s.NSOIL[inds] = p.NSOILBASE[inds]
+        s.PSOIL[inds] = p.PSOILBASE[inds]
+        s.KSOIL[inds] = p.KSOILBASE[inds]
 
-        s.NAVAIL = torch.where(inds, p.NAVAILI, s.NAVAIL)
-        s.PAVAIL = torch.where(inds, p.PAVAILI, s.PAVAIL)
-        s.KAVAIL = torch.where(inds, p.KAVAILI, s.KAVAIL)
+        s.NAVAIL[inds] = p.NAVAILI[inds]
+        s.PAVAIL[inds] = p.PAVAILI[inds]
+        s.KAVAIL[inds] = p.KAVAILI[inds]
 
-        s.TOTN = torch.where(inds, 0.0, s.TOTN)
-        s.TOTP = torch.where(inds, 0.0, s.TOTP)
-        s.TOTK = torch.where(inds, 0.0, s.TOTK)
+        s.TOTN[inds] = 0.0
+        s.TOTP[inds] = 0.0
+        s.TOTK[inds] = 0.0
 
-        r.RNSOIL = torch.where(inds, 0.0, r.RNSOIL)
-        r.RPSOIL = torch.where(inds, 0.0, r.RPSOIL)
-        r.RKSOIL = torch.where(inds, 0.0, r.RKSOIL)
+        r.RNSOIL[inds] = 0.0
+        r.RPSOIL[inds] = 0.0
+        r.RKSOIL[inds] = 0.0
 
-        r.RNAVAIL = torch.where(inds, 0.0, r.RNAVAIL)
-        r.RPAVAIL = torch.where(inds, 0.0, r.RPAVAIL)
-        r.RKAVAIL = torch.where(inds, 0.0, r.RKAVAIL)
+        r.RNAVAIL[inds] = 0.0
+        r.RPAVAIL[inds] = 0.0
+        r.RKAVAIL[inds] = 0.0
 
-        r.FERT_N_SUPPLY = torch.where(inds, 0.0, r.FERT_N_SUPPLY)
-        r.FERT_P_SUPPLY = torch.where(inds, 0.0, r.FERT_P_SUPPLY)
-        r.FERT_K_SUPPLY = torch.where(inds, 0.0, r.FERT_K_SUPPLY)
+        r.FERT_N_SUPPLY[inds] = 0.0
+        r.FERT_P_SUPPLY[inds] = 0.0
+        r.FERT_K_SUPPLY[inds] = 0.0
 
-        r.RRUNOFF_N = torch.where(inds, 0.0, r.RRUNOFF_N)
-        r.RRUNOFF_P = torch.where(inds, 0.0, r.RRUNOFF_P)
-        r.RRUNOFF_K = torch.where(inds, 0.0, r.RRUNOFF_K)
+        r.RRUNOFF_N[inds] = 0.0
+        r.RRUNOFF_P[inds] = 0.0
+        r.RRUNOFF_K[inds] = 0.0
 
-        r.RNSUBSOIL = torch.where(inds, 0.0, r.RNSUBSOIL)
-        r.RPSUBSOIL = torch.where(inds, 0.0, r.RPSUBSOIL)
-        r.RKSUBSOIL = torch.where(inds, 0.0, r.RKSUBSOIL)
+        r.RNSUBSOIL[inds] = 0.0
+        r.RPSUBSOIL[inds] = 0.0
+        r.RKSUBSOIL[inds] = 0.0
 
         self.states._update_kiosk()
         self.rates._update_kiosk()

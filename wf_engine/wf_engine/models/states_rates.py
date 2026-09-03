@@ -24,6 +24,8 @@ class Tensor(TraitType):
 
     def validate(self, obj: object, value: torch.Tensor | Iterable | float) -> torch.Tensor:
         if isinstance(value, torch.Tensor):
+            if value.dtype == torch.bool:
+                return value
             return value.to(torch.float32)
         elif isinstance(value, Iterable):
             return torch.tensor(value, dtype=torch.float32)
@@ -31,6 +33,8 @@ class Tensor(TraitType):
             return torch.tensor([value], dtype=torch.float32)
         elif isinstance(value, int):
             return torch.tensor([float(value)], dtype=torch.float32)
+        elif isinstance(value, bool):
+            return torch.tensor([bool(value)], dtype=torch.bool)
         self.error(obj, value)
 
 

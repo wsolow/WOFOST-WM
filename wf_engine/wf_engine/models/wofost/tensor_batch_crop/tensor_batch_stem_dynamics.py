@@ -82,9 +82,9 @@ class WOFOST_Stem_Dynamics_TensorBatch(BatchTensorModel):
         r.DRST = p.RDRSTB(self.kiosk.DVS) * s.WST
         r.GWST = r.GRST - r.DRST
 
-        r.GRST = torch.where(_emerging, 0.0, r.GRST)
-        r.DRST = torch.where(_emerging, 0.0, r.DRST)
-        r.GWST = torch.where(_emerging, 0.0, r.GWST)
+        r.GRST[_emerging] = 0.0
+        r.DRST[_emerging] = 0.0
+        r.GWST[_emerging] = 0.0
 
         self.rates._update_kiosk()
 
@@ -102,7 +102,7 @@ class WOFOST_Stem_Dynamics_TensorBatch(BatchTensorModel):
 
         self.states._update_kiosk()
 
-    def reset(self, day: date, inds: torch.Tensor = None) -> None:
+    def reset(self, inds: torch.Tensor = None) -> None:
         """Reset states and rates"""
         inds = torch.ones((self.num_models,), device=self.device).to(torch.bool) if inds is None else inds
 
@@ -117,14 +117,14 @@ class WOFOST_Stem_Dynamics_TensorBatch(BatchTensorModel):
         DVS = self.kiosk.DVS
         SAI = WST * self.params.SSATB(DVS)
 
-        s.WST = torch.where(inds, WST, s.WST)
-        s.DWST = torch.where(inds, DWST, s.DWST)
-        s.TWST = torch.where(inds, TWST, s.TWST)
-        s.SAI = torch.where(inds, SAI, s.SAI)
+        s.WST[inds] = WST
+        s.DWST[inds] = DWST
+        s.TWST[inds] = TWST
+        s.SAI[inds] = SAI
 
-        r.GRST = torch.where(inds, 0.0, r.GRST)
-        r.DRST = torch.where(inds, 0.0, r.DRST)
-        r.GWST = torch.where(inds, 0.0, r.GWST)
+        r.GRST[inds] = 0.0
+        r.DRST[inds] = 0.0
+        r.GWST[inds] = 0.0
 
         self.states._update_kiosk()
         self.rates._update_kiosk()

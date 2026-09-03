@@ -230,12 +230,12 @@ class WOFOST_Assimilation_TensorBatch(BatchTensorModel):
 
         return self.states.PGASS
 
-    def reset(self, day: date, inds: torch.Tensor = None) -> None:
+    def reset(self, inds: torch.Tensor = None) -> None:
         """Reset states and rates"""
         inds = torch.ones((self.num_models,), device=self.device).to(torch.bool) if inds is None else inds
 
-        self._TMNSAV = torch.where(inds.unsqueeze(1), torch.zeros((1, 7), device=self.device), self._TMNSAV)
-        self.states.PGASS = torch.where(inds, 0.0, self.states.PGASS)
+        self._TMNSAV[inds] = 0.0
+        self.states.PGASS[inds] = 0.0
 
         self.states._update_kiosk()
 

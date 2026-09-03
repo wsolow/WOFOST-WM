@@ -144,55 +144,38 @@ class EvapotranspirationCO2_TensorBatch(BatchTensorModel):
         r.IDOS = r.IDOS * (~rfos_mask) + rfos_mask
         self._IDOST[rfos_mask] += 1
 
-        zero_fill = [
-            r.EVWMX,
-            r.EVSMX,
-            r.TRAMX,
-            r.TRA,
-            r.IDOS,
-            r.IDWS,
-            r.RFWS,
-            r.RFOS,
-            r.RFTRA,
-            self._IDWST,
-            self._IDOST,
-        ]
-        stacked = torch.stack(zero_fill, dim=0)
-        stacked.masked_fill_(_emerging.unsqueeze(0), 0.0)
-        (
-            r.EVWMX,
-            r.EVSMX,
-            r.TRAMX,
-            r.TRA,
-            r.IDOS,
-            r.IDWS,
-            r.RFWS,
-            r.RFOS,
-            r.RFTRA,
-            self._IDWST,
-            self._IDOST,
-        ) = stacked.unbind(0)
+        r.EVWMX[_emerging] = 0.0
+        r.EVSMX[_emerging] = 0.0
+        r.TRAMX[_emerging] = 0.0
+        r.TRA[_emerging] = 0.0
+        r.IDOS[_emerging] = 0.0
+        r.IDWS[_emerging] = 0.0
+        r.RFWS[_emerging] = 0.0
+        r.RFOS[_emerging] = 0.0
+        r.RFTRA[_emerging] = 0.0
+        self._IDWST[_emerging] = 0.0
+        self._IDOST[_emerging] = 0.0
 
         self.rates._update_kiosk()
         return r.TRA, r.TRAMX
 
-    def reset(self, day: date, inds: torch.Tensor = None) -> None:
+    def reset(self, inds: torch.Tensor = None) -> None:
         """Reset states and rates"""
         inds = torch.ones((self.num_models,), device=self.device).to(torch.bool) if inds is None else inds
         r = self.rates
 
-        r.EVWMX = torch.where(inds, 0.0, r.EVWMX)
-        r.EVSMX = torch.where(inds, 0.0, r.EVSMX)
-        r.TRAMX = torch.where(inds, 0.0, r.TRAMX)
-        r.TRA = torch.where(inds, 0.0, r.TRA)
-        r.IDOS = torch.where(inds, 0.0, r.IDOS)
-        r.IDWS = torch.where(inds, 0.0, r.IDWS)
-        r.RFWS = torch.where(inds, 0.0, r.RFWS)
-        r.RFOS = torch.where(inds, 0.0, r.RFOS)
-        r.RFTRA = torch.where(inds, 0.0, r.RFTRA)
+        r.EVWMX[inds] = 0.0
+        r.EVSMX[inds] = 0.0
+        r.TRAMX[inds] = 0.0
+        r.TRA[inds] = 0.0
+        r.IDOS[inds] = 0.0
+        r.IDWS[inds] = 0.0
+        r.RFWS[inds] = 0.0
+        r.RFOS[inds] = 0.0
+        r.RFTRA[inds] = 0.0
 
-        self._IDOST = torch.where(inds, 0.0, self._IDOST)
-        self._IDWST = torch.where(inds, 0.0, self._IDWST)
+        self._IDOST[inds] = 0.0
+        self._IDWST[inds] = 0.0
 
         self.rates._update_kiosk()
 

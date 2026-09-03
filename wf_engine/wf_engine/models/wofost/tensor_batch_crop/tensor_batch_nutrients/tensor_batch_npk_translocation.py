@@ -119,65 +119,33 @@ class NPK_Translocation_TensorBatch(BatchTensorModel):
         s = self.states
         k = self.kiosk
 
-        r.RNTRANSLOCATIONLV = torch.where(
-            s.NTRANSLOCATABLE > 0,
-            k.RNUPTAKESO * s.NTRANSLOCATABLELV / s.NTRANSLOCATABLE.clamp(min=EPS),
-            0.0,
-        )
-        r.RNTRANSLOCATIONST = torch.where(
-            s.NTRANSLOCATABLE > 0,
-            k.RNUPTAKESO * s.NTRANSLOCATABLEST / s.NTRANSLOCATABLE.clamp(min=EPS),
-            0.0,
-        )
-        r.RNTRANSLOCATIONRT = torch.where(
-            s.NTRANSLOCATABLE > 0,
-            k.RNUPTAKESO * s.NTRANSLOCATABLERT / s.NTRANSLOCATABLE.clamp(min=EPS),
-            0.0,
-        )
+        NTRANS_mask = s.NTRANSLOCATABLE > 0
+        PTRANS_mask = s.PTRANSLOCATABLE > 0
+        KTRANS_mask = s.KTRANSLOCATABLE > 0
 
-        r.RPTRANSLOCATIONLV = torch.where(
-            s.PTRANSLOCATABLE > 0,
-            k.RPUPTAKESO * s.PTRANSLOCATABLELV / s.PTRANSLOCATABLE.clamp(min=EPS),
-            0.0,
-        )
-        r.RPTRANSLOCATIONST = torch.where(
-            s.PTRANSLOCATABLE > 0,
-            k.RPUPTAKESO * s.PTRANSLOCATABLEST / s.PTRANSLOCATABLE.clamp(min=EPS),
-            0.0,
-        )
-        r.RPTRANSLOCATIONRT = torch.where(
-            s.PTRANSLOCATABLE > 0,
-            k.RPUPTAKESO * s.PTRANSLOCATABLERT / s.PTRANSLOCATABLE.clamp(min=EPS),
-            0.0,
-        )
+        r.RNTRANSLOCATIONLV = NTRANS_mask * (k.RNUPTAKESO * s.NTRANSLOCATABLELV / s.NTRANSLOCATABLE.clamp(min=EPS))
+        r.RNTRANSLOCATIONST = NTRANS_mask * (k.RNUPTAKESO * s.NTRANSLOCATABLEST / s.NTRANSLOCATABLE.clamp(min=EPS))
+        r.RNTRANSLOCATIONRT = NTRANS_mask * (k.RNUPTAKESO * s.NTRANSLOCATABLERT / s.NTRANSLOCATABLE.clamp(min=EPS))
 
-        r.RKTRANSLOCATIONLV = torch.where(
-            s.KTRANSLOCATABLE > 0,
-            k.RKUPTAKESO * s.KTRANSLOCATABLELV / s.KTRANSLOCATABLE.clamp(min=EPS),
-            0.0,
-        )
-        r.RKTRANSLOCATIONST = torch.where(
-            s.KTRANSLOCATABLE > 0,
-            k.RKUPTAKESO * s.KTRANSLOCATABLEST / s.KTRANSLOCATABLE.clamp(min=EPS),
-            0.0,
-        )
-        r.RKTRANSLOCATIONRT = torch.where(
-            s.KTRANSLOCATABLE > 0,
-            k.RKUPTAKESO * s.KTRANSLOCATABLERT / s.KTRANSLOCATABLE.clamp(min=EPS),
-            0.0,
-        )
+        r.RPTRANSLOCATIONLV = PTRANS_mask * (k.RPUPTAKESO * s.PTRANSLOCATABLELV / s.PTRANSLOCATABLE.clamp(min=EPS))
+        r.RPTRANSLOCATIONST = PTRANS_mask * (k.RPUPTAKESO * s.PTRANSLOCATABLEST / s.PTRANSLOCATABLE.clamp(min=EPS))
+        r.RPTRANSLOCATIONRT = PTRANS_mask * (k.RPUPTAKESO * s.PTRANSLOCATABLERT / s.PTRANSLOCATABLE.clamp(min=EPS))
 
-        r.RNTRANSLOCATIONLV = torch.where(_emerging, 0.0, r.RNTRANSLOCATIONLV)
-        r.RNTRANSLOCATIONST = torch.where(_emerging, 0.0, r.RNTRANSLOCATIONST)
-        r.RNTRANSLOCATIONRT = torch.where(_emerging, 0.0, r.RNTRANSLOCATIONRT)
+        r.RKTRANSLOCATIONLV = KTRANS_mask * (k.RKUPTAKESO * s.KTRANSLOCATABLELV / s.KTRANSLOCATABLE.clamp(min=EPS))
+        r.RKTRANSLOCATIONST = KTRANS_mask * (k.RKUPTAKESO * s.KTRANSLOCATABLEST / s.KTRANSLOCATABLE.clamp(min=EPS))
+        r.RKTRANSLOCATIONRT = KTRANS_mask * (k.RKUPTAKESO * s.KTRANSLOCATABLERT / s.KTRANSLOCATABLE.clamp(min=EPS))
 
-        r.RPTRANSLOCATIONLV = torch.where(_emerging, 0.0, r.RPTRANSLOCATIONLV)
-        r.RPTRANSLOCATIONST = torch.where(_emerging, 0.0, r.RPTRANSLOCATIONST)
-        r.RPTRANSLOCATIONRT = torch.where(_emerging, 0.0, r.RPTRANSLOCATIONRT)
+        r.RNTRANSLOCATIONLV[_emerging] = 0.0
+        r.RNTRANSLOCATIONST[_emerging] = 0.0
+        r.RNTRANSLOCATIONRT[_emerging] = 0.0
 
-        r.RKTRANSLOCATIONLV = torch.where(_emerging, 0.0, r.RKTRANSLOCATIONLV)
-        r.RKTRANSLOCATIONST = torch.where(_emerging, 0.0, r.RKTRANSLOCATIONST)
-        r.RKTRANSLOCATIONRT = torch.where(_emerging, 0.0, r.RKTRANSLOCATIONRT)
+        r.RPTRANSLOCATIONLV[_emerging] = 0.0
+        r.RPTRANSLOCATIONST[_emerging] = 0.0
+        r.RPTRANSLOCATIONRT[_emerging] = 0.0
+
+        r.RKTRANSLOCATIONLV[_emerging] = 0.0
+        r.RKTRANSLOCATIONST[_emerging] = 0.0
+        r.RKTRANSLOCATIONRT[_emerging] = 0.0
 
         self.rates._update_kiosk()
 
@@ -199,57 +167,47 @@ class NPK_Translocation_TensorBatch(BatchTensorModel):
         s.KTRANSLOCATABLEST = torch.clamp(k.KAMOUNTST - k.WST * p.KRESIDST, min=0.0)
         s.KTRANSLOCATABLERT = torch.clamp(k.KAMOUNTRT - k.WRT * p.KRESIDRT, min=0.0)
 
-        s.NTRANSLOCATABLE = torch.where(
-            k.DVS > p.DVS_NPK_TRANSL,
-            s.NTRANSLOCATABLELV + s.NTRANSLOCATABLEST + s.NTRANSLOCATABLERT,
-            0.0,
-        )
-        s.PTRANSLOCATABLE = torch.where(
-            k.DVS > p.DVS_NPK_TRANSL,
-            s.PTRANSLOCATABLELV + s.PTRANSLOCATABLEST + s.PTRANSLOCATABLERT,
-            0.0,
-        )
-        s.KTRANSLOCATABLE = torch.where(
-            k.DVS > p.DVS_NPK_TRANSL,
-            s.KTRANSLOCATABLELV + s.KTRANSLOCATABLEST + s.KTRANSLOCATABLERT,
-            0.0,
-        )
+        DVS_mask = k.DVS > p.DVS_NPK_TRANSL
+
+        s.NTRANSLOCATABLE = DVS_mask * (s.NTRANSLOCATABLELV + s.NTRANSLOCATABLEST + s.NTRANSLOCATABLERT)
+        s.PTRANSLOCATABLE = DVS_mask * (s.PTRANSLOCATABLELV + s.PTRANSLOCATABLEST + s.PTRANSLOCATABLERT)
+        s.KTRANSLOCATABLE = DVS_mask * (s.KTRANSLOCATABLELV + s.KTRANSLOCATABLEST + s.KTRANSLOCATABLERT)
 
         self.states._update_kiosk()
 
-    def reset(self, day: date, inds: torch.Tensor = None) -> None:
+    def reset(self, inds: torch.Tensor = None) -> None:
         """Reset states and rates"""
         inds = torch.ones((self.num_models,), device=self.device).to(torch.bool) if inds is None else inds
         r = self.rates
         s = self.states
 
-        s.NTRANSLOCATABLELV = torch.where(inds, 0.0, s.NTRANSLOCATABLELV)
-        s.NTRANSLOCATABLEST = torch.where(inds, 0.0, s.NTRANSLOCATABLEST)
-        s.NTRANSLOCATABLERT = torch.where(inds, 0.0, s.NTRANSLOCATABLERT)
+        s.NTRANSLOCATABLELV[inds] = 0.0
+        s.NTRANSLOCATABLEST[inds] = 0.0
+        s.NTRANSLOCATABLERT[inds] = 0.0
 
-        s.PTRANSLOCATABLELV = torch.where(inds, 0.0, s.PTRANSLOCATABLELV)
-        s.PTRANSLOCATABLEST = torch.where(inds, 0.0, s.PTRANSLOCATABLEST)
-        s.PTRANSLOCATABLERT = torch.where(inds, 0.0, s.PTRANSLOCATABLERT)
+        s.PTRANSLOCATABLELV[inds] = 0.0
+        s.PTRANSLOCATABLEST[inds] = 0.0
+        s.PTRANSLOCATABLERT[inds] = 0.0
 
-        s.KTRANSLOCATABLELV = torch.where(inds, 0.0, s.KTRANSLOCATABLELV)
-        s.KTRANSLOCATABLEST = torch.where(inds, 0.0, s.KTRANSLOCATABLEST)
-        s.KTRANSLOCATABLERT = torch.where(inds, 0.0, s.KTRANSLOCATABLERT)
+        s.KTRANSLOCATABLELV[inds] = 0.0
+        s.KTRANSLOCATABLEST[inds] = 0.0
+        s.KTRANSLOCATABLERT[inds] = 0.0
 
-        s.NTRANSLOCATABLE = torch.where(inds, 0.0, s.NTRANSLOCATABLE)
-        s.PTRANSLOCATABLE = torch.where(inds, 0.0, s.PTRANSLOCATABLE)
-        s.KTRANSLOCATABLE = torch.where(inds, 0.0, s.KTRANSLOCATABLE)
+        s.NTRANSLOCATABLE[inds] = 0.0
+        s.PTRANSLOCATABLE[inds] = 0.0
+        s.KTRANSLOCATABLE[inds] = 0.0
 
-        r.RNTRANSLOCATIONLV = torch.where(inds, 0.0, r.RNTRANSLOCATIONLV)
-        r.RNTRANSLOCATIONST = torch.where(inds, 0.0, r.RNTRANSLOCATIONST)
-        r.RNTRANSLOCATIONRT = torch.where(inds, 0.0, r.RNTRANSLOCATIONRT)
+        r.RNTRANSLOCATIONLV[inds] = 0.0
+        r.RNTRANSLOCATIONST[inds] = 0.0
+        r.RNTRANSLOCATIONRT[inds] = 0.0
 
-        r.RPTRANSLOCATIONLV = torch.where(inds, 0.0, r.RPTRANSLOCATIONLV)
-        r.RPTRANSLOCATIONST = torch.where(inds, 0.0, r.RPTRANSLOCATIONST)
-        r.RPTRANSLOCATIONRT = torch.where(inds, 0.0, r.RPTRANSLOCATIONRT)
+        r.RPTRANSLOCATIONLV[inds] = 0.0
+        r.RPTRANSLOCATIONST[inds] = 0.0
+        r.RPTRANSLOCATIONRT[inds] = 0.0
 
-        r.RKTRANSLOCATIONLV = torch.where(inds, 0.0, r.RKTRANSLOCATIONLV)
-        r.RKTRANSLOCATIONST = torch.where(inds, 0.0, r.RKTRANSLOCATIONST)
-        r.RKTRANSLOCATIONRT = torch.where(inds, 0.0, r.RKTRANSLOCATIONRT)
+        r.RKTRANSLOCATIONLV[inds] = 0.0
+        r.RKTRANSLOCATIONST[inds] = 0.0
+        r.RKTRANSLOCATIONRT[inds] = 0.0
 
         s._update_kiosk()
         r._update_kiosk()

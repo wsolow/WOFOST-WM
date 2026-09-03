@@ -143,11 +143,11 @@ class NPK_Stress_TensorBatch(BatchTensorModel):
             max=1.0,
         )
 
-        r.NNI = torch.where(_emerging, 0.0, r.NNI)
-        r.PNI = torch.where(_emerging, 0.0, r.PNI)
-        r.KNI = torch.where(_emerging, 0.0, r.KNI)
-        r.NPKI = torch.where(_emerging, 0.0, r.NPKI)
-        r.RFNPK = torch.where(_emerging, 0.0, r.RFNPK)
+        r.NNI[_emerging] = 0.0
+        r.PNI[_emerging] = 0.0
+        r.KNI[_emerging] = 0.0
+        r.NPKI[_emerging] = 0.0
+        r.RFNPK[_emerging] = 0.0
 
         self.rates._update_kiosk()
 
@@ -157,16 +157,16 @@ class NPK_Stress_TensorBatch(BatchTensorModel):
         """Helper function for division."""
         return torch.where(mask, numer / denom, 0.0)
 
-    def reset(self, day: date, inds: torch.Tensor = None) -> None:
+    def reset(self, inds: torch.Tensor = None) -> None:
         """Reset states and rates"""
         inds = torch.ones((self.num_models,), device=self.device).to(torch.bool) if inds is None else inds
         r = self.rates
 
-        r.NNI = torch.where(inds, 0.0, r.NNI)
-        r.PNI = torch.where(inds, 0.0, r.PNI)
-        r.KNI = torch.where(inds, 0.0, r.KNI)
-        r.NPKI = torch.where(inds, 0.0, r.NPKI)
-        r.RFNPK = torch.where(inds, 0.0, r.RFNPK)
+        r.NNI[inds] = 0.0
+        r.PNI[inds] = 0.0
+        r.KNI[inds] = 0.0
+        r.NPKI[inds] = 0.0
+        r.RFNPK[inds] = 0.0
 
         r._update_kiosk()
 
