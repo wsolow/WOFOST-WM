@@ -57,6 +57,7 @@ class WofostEnv(gym.Env):
         self.start_dates = start_dates
         self.model.reset()
         self.inputdataprovider.reset(start_dates)
+        self._drv = self.inputdataprovider(self.curr_doy)
         return self._get_obs(), {}
 
     def step(self, action: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor, dict]:
@@ -78,7 +79,6 @@ class WofostEnv(gym.Env):
         term, trunc = self._get_dones()
 
         self.curr_ep_step += self.action_interval
-        self.curr_doy += self.action_interval
 
         return self._get_obs(), self._get_reward, term, trunc, {}
 
@@ -87,19 +87,19 @@ class WofostEnv(gym.Env):
         # TODO build weather data provider
         for i in range(num_days):
             st = time.perf_counter()
-            drv = self.inputdataprovider(self.curr_doy)
-            print(f"Weather time: {time.perf_counter() - st}")
-            self.curr_doy += 1
-            self.np_curr_doy += 1
+            self._drv = self.inputdataprovider(self.curr_doy)
             dates = self.start_dates + self.np_curr_doy
-            st = time.perf_counter()
 
-            self.model.calc_rates(dates, drv)
+            print(f"WEATEHR TIME: {time.perf_counter() - st}")
+            st = time.perf_counter()
+            self.model.calc_rates(dates, self._drv)
             self.model.integrate(dates, 1.0)
-            print(f"WF time: {time.perf_counter() - st}")
+            print(f"WF TIME: {time.perf_counter() - st}")
+            self.curr_doy = self.curr_doy + 1
+            self.np_curr_doy = self.np_curr_doy + 1
 
     def _get_obs(self) -> torch.Tensor:
-        return self.model.get_output(self.weather_input + self.output_vars)
+        return torch.cat((self._drv.TEMP.unsqueeze(1), self.model.get_output(self.output_vars)), axis=-1)
 
     def _get_reward(self) -> torch.Tensor:
         return torch.zeros(self.num_envs, device=self.device)

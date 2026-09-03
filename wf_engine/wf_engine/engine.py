@@ -17,6 +17,7 @@ Written by Will Solow, 2025
 
 import datetime
 import os
+import time
 from datetime import date
 
 import numpy as np
@@ -226,6 +227,7 @@ class BatchModelEngine(BaseEngine):
         """
         Make one time step of the simulation.
         """
+        st = time.perf_counter()
         if dates is None:
             self.day += np.timedelta64(1, "D")
             days = np.tile(self.day, self.num_models)
@@ -269,8 +271,12 @@ class BatchModelEngine(BaseEngine):
                 drv = self.inputdataprovider(days, cultivars)
 
         drv = self.add_variables(drv, **kwargs)
+        self._drv = drv
+        print(f"WEATHER TIME: {time.perf_counter() - st}")
+        st = time.perf_counter()
         self.calc_rates(days, drv)
         self.integrate(days, delt)
+        print(f"WF TIME: {time.perf_counter() - st}")
 
     def calc_rates(self, day: date, drv: DFTensorWeatherDataContainer) -> None:
         """

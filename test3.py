@@ -10,7 +10,7 @@ def main():
 
     config = OmegaConf.load("_config/_train_config/wofost.yaml")
     env = create_wf_env("wf-v0", config)
-    dates = np.arange("2024-01-01", "2024-01-02", dtype="datetime64[D]")
+    dates = np.tile(np.asarray("2023-01-01", dtype="datetime64[D]"), config.EnvConfig.num_envs)
     env.reset(dates)
     data = []
     while True:

@@ -416,7 +416,7 @@ def astro_np(day, latitude: np.ndarray, radiation: np.ndarray) -> astro_nt:
     return astro_nt(DAYL, DAYLP, SINLD, COSLD, DIFPP, ATMTR, DSINBE, ANGOT)
 
 
-def daylength(day: list | np.ndarray, latitude: float | torch.Tensor, angle: float = -4) -> np.ndarray:
+def daylength(day: list | np.ndarray, latitude: float | torch.Tensor, angle: float = -4, device="cpu") -> np.ndarray:
     """
     Calculates the daylength for a given day, altitude and base.
 
@@ -445,7 +445,9 @@ def daylength(day: list | np.ndarray, latitude: float | torch.Tensor, angle: flo
 
     # Calculate day-of-year from date object day
     if isinstance(day, list) or isinstance(day, np.ndarray):
-        IDAY = torch.as_tensor([doy(d) for d in day], device=latitude.device)
+        if isinstance(latitude, torch.Tensor):
+            device = latitude.device
+        IDAY = torch.as_tensor([doy(d) for d in day], device=device)
     else:
         IDAY = doy(day)
 

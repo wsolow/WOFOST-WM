@@ -2,14 +2,14 @@ import time
 
 import numpy as np
 import plotly.express as px
-from model_engine.engine import BatchModelEngine
 from omegaconf import OmegaConf
+from wf_engine.engine import BatchModelEngine
 
 
 def main():
 
     config = OmegaConf.load("_config/_train_config/wofost.yaml")
-    engine = BatchModelEngine(config["PConfig"], device="np")
+    engine = BatchModelEngine(config["MConfig"], device="np")
     data = []
     st = time.perf_counter()
     for i in range(250):

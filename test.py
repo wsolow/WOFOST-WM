@@ -13,7 +13,7 @@ def main():
     data = []
     st = time.perf_counter()
     for i in range(250):
-        out = engine.run(days=1)[0].item()
+        out = engine.run(days=1)[-1].item()
         data.append(out)
     print(f"{time.perf_counter() - st}")
     fig2 = px.line(x=np.arange(250), y=data, title="Express Plot from NumPy arrays")

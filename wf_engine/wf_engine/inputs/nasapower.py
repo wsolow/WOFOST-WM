@@ -21,7 +21,15 @@ import torch
 from tensordict import TensorDict
 
 from wf_engine.inputs.input_providers import DFTensorWeatherDataContainer, SlotPickleMixin, WeatherDataProvider
-from wf_engine.inputs.weather_util import MJ_to_J, check_angstromAB, mm_to_cm, reference_ET, tdew_to_hpa, to_date
+from wf_engine.inputs.weather_util import (
+    MJ_to_J,
+    check_angstromAB,
+    daylength,
+    mm_to_cm,
+    reference_ET,
+    tdew_to_hpa,
+    to_date,
+)
 
 # Define some lambdas to take care of unit conversions.
 
@@ -52,19 +60,7 @@ class NASAWeatherDataContainer(SlotPickleMixin):
     """
 
     sitevar = ["LAT", "LON", "ELEV"]
-    required = [
-        "IRRAD",
-        "TMIN",
-        "TEMP",
-        "TMAX",
-        "VAP",
-        "RAIN",
-        "E0",
-        "ES0",
-        "ET0",
-        "WIND",
-        "IRRIG",
-    ]
+    required = ["IRRAD", "TMIN", "TEMP", "TMAX", "VAP", "RAIN", "E0", "ES0", "ET0", "WIND", "IRRIG", "DAYL"]
     # In the future __slots__ can be extended or attribute setting can be allowed
     # by add '__dict__' to __slots__.
     __slots__ = sitevar + required + ["DAY"]
@@ -84,6 +80,7 @@ class NASAWeatherDataContainer(SlotPickleMixin):
         "ELEV": "m",
         "WIND": "m/sec",
         "IRRIG": "m/d",
+        "DAYL": "hr",
     }
 
     # ranges for meteorological variables
@@ -105,6 +102,7 @@ class NASAWeatherDataContainer(SlotPickleMixin):
         "ET0": (0.0, 2.5),
         "WIND": (0.0, 100.0),
         "IRRIG": (0.0, 1.0),
+        "DAYL": (0, 24),
     }
 
     def __init__(self, *args: dict, **kwargs: dict) -> None:
@@ -552,6 +550,12 @@ class NASAPowerWeatherDataProvider(NASAPowerWeatherData):
                 "LAT": self.latitude,
                 "LON": self.longitude,
                 "ELEV": self.elevation,
+                "DAYL": daylength(
+                    df_power.DAY.apply(to_date).to_numpy(),
+                    torch.as_tensor(self.latitude, device=self.device),
+                )
+                .cpu()
+                .numpy(),
             }
         )
 
@@ -572,9 +576,9 @@ class TensorNASAPowerWeatherDataProvider(NASAPowerWeatherData):
 
     def reset(self, start_dates: np.ndarray) -> None:
         """Get the initial indicies of the start dates to perform fast indexing."""
-        yyyymmdd = pd.to_datetime(start_dates).strftime("%Y%m%d").astype(int).to_numpy()
+        yyyymmdd = pd.to_datetime(start_dates).strftime("%Y%m%d").astype(int).to_numpy().copy()
         mask = torch.isin(self.store["DAY"], torch.as_tensor(yyyymmdd, device=self.device))
-        self._start_inds = torch.nonzero(mask, as_tuple=True)[0]
+        self._start_inds = torch.nonzero(mask, as_tuple=True)[0]  # TODO: This compresses values
 
     @override
     def __call__(self, doy: torch.Tensor) -> DFTensorWeatherDataContainer:
@@ -643,10 +647,15 @@ class TensorNASAPowerWeatherDataProvider(NASAPowerWeatherData):
                     "RAIN": df_power.PRECTOTCORR.apply(mm_to_cm),
                     "WIND": df_power.WS2M,
                     "VAP": df_power.T2MDEW.apply(tdew_to_hpa),
-                    # "DAY": df_power.DAY.apply(to_date),
+                    # "DAY": ,
                     "LAT": self.latitude,
                     "LON": self.longitude,
                     "ELEV": self.elevation,
+                    "DAYL": daylength(
+                        df_power.DAY.apply(to_date).to_numpy(), torch.as_tensor(self.latitude, device=self.device)
+                    )
+                    .cpu()
+                    .numpy(),
                 }
             )
             .reset_index()
