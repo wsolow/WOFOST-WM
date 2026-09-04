@@ -1,5 +1,4 @@
 import os
-import time
 
 import gymnasium as gym
 import numpy as np
@@ -10,7 +9,7 @@ from wf_engine.models.states_rates import VariableKiosk
 from wf_engine.util import get_models, param_loader
 
 
-class WofostEnv(gym.Env):
+class WofostEnv:
     def __init__(self, cfg: DictConfig) -> None:
         """Initialize the WofostEnv"""
 
@@ -55,7 +54,7 @@ class WofostEnv(gym.Env):
         """Reset the environment."""
         assert len(start_dates) == self.num_envs, f"Number of dates must be equal to {self.num_envs}"
         self.start_dates = start_dates
-        self.model.reset()
+        # self.model.reset()
         self.inputdataprovider.reset(start_dates)
         self._drv = self.inputdataprovider(self.curr_doy)
         return self._get_obs(), {}
@@ -67,12 +66,12 @@ class WofostEnv(gym.Env):
             action: Shape of (num_envs, num_actions)
 
         """
-        self.model.apply_action(
-            action[:, 0] * self.fert_amount,
-            action[:, 1] * self.fert_amount,
-            action[:, 1] * self.fert_amount,
-            action[:, 3] * self.irrig_amount,
-        )
+        # self.model.apply_action(
+        #     action[:, 0] * self.fert_amount,
+        #     action[:, 1] * self.fert_amount,
+        #     action[:, 1] * self.fert_amount,
+        #     action[:, 3] * self.irrig_amount,
+        # )
 
         self._run_model(self.action_interval)
 
@@ -80,26 +79,21 @@ class WofostEnv(gym.Env):
 
         self.curr_ep_step += self.action_interval
 
-        return self._get_obs(), self._get_reward, term, trunc, {}
+        return self._get_obs(), self._get_reward(), term, trunc, {}
 
     def _run_model(self, num_days: int) -> None:
 
-        # TODO build weather data provider
         for i in range(num_days):
-            st = time.perf_counter()
             self._drv = self.inputdataprovider(self.curr_doy)
             dates = self.start_dates + self.np_curr_doy
 
-            print(f"WEATEHR TIME: {time.perf_counter() - st}")
-            st = time.perf_counter()
             self.model.calc_rates(dates, self._drv)
             self.model.integrate(dates, 1.0)
-            print(f"WF TIME: {time.perf_counter() - st}")
             self.curr_doy = self.curr_doy + 1
             self.np_curr_doy = self.np_curr_doy + 1
 
     def _get_obs(self) -> torch.Tensor:
-        return torch.cat((self._drv.TEMP.unsqueeze(1), self.model.get_output(self.output_vars)), axis=-1)
+        return self.model.get_output(va=self.output_vars)
 
     def _get_reward(self) -> torch.Tensor:
         return torch.zeros(self.num_envs, device=self.device)

@@ -13,6 +13,7 @@ def main():
     dates = np.tile(np.asarray("2023-01-01", dtype="datetime64[D]"), config.EnvConfig.num_envs)
     env.reset(dates)
     data = []
+
     while True:
         action = torch.Tensor(env.action_space.sample()).to(env.device)
         obs, rew, term, trunc, info = env.step(action)
@@ -20,7 +21,7 @@ def main():
         if (term | trunc).any():
             break
 
-    fig2 = px.line(x=np.arange(251), y=data, title="Express Plot from NumPy arrays")
+    fig2 = px.line(x=np.arange(config.EnvConfig.num_days + 1), y=data, title="Express Plot from NumPy arrays")
     fig2.show()
 
 

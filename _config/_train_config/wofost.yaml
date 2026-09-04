@@ -5,17 +5,17 @@ MConfig:
     latitude: 52
     longitude: 5
     weather_input: [TEMP, TMIN, RAIN, IRRAD, DAYL, LAT, ET0, E0, ES0]
-    output_vars: [DVS]
+    output_vars: [WSO]
     start_date: 2023-01-01
-    num_models: 2
+    num_models: 1000
 WConfig:
     latitude: 52
     longitude: 5
     weather_input: [TEMP, TMIN, RAIN, IRRAD, DAYL, LAT, ET0, E0, ES0]
-    output_vars: [DVS]
+    output_vars: [WSO]
     start_date: 2023-01-01
 EnvConfig:
-    num_envs: 2
+    num_envs: 1000
     seed: 0
     device: "cuda"
     num_days: 250

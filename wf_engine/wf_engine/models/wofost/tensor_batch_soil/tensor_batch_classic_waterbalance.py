@@ -232,7 +232,6 @@ class WaterbalanceFD_TensorBatch(BatchTensorModel):
 
         r.EVS[Wtmp < 0.0] = (r.EVS + Wtmp)[Wtmp < 0.0]
         r.DW[Wtmp < 0.0] = -s.WC[Wtmp < 0.0]
-
         SStmp = drv.RAIN + r.RIRR - r.EVW - r.RIN
         r.DSS = torch.min(SStmp, (p.SSMAX - s.SS))
         r.DTSR = SStmp - r.DSS

@@ -17,7 +17,6 @@ Written by Will Solow, 2025
 
 import datetime
 import os
-import time
 from datetime import date
 
 import numpy as np
@@ -227,9 +226,7 @@ class BatchModelEngine(BaseEngine):
         """
         Make one time step of the simulation.
         """
-        st = time.perf_counter()
         if dates is None:
-            self.day += np.timedelta64(1, "D")
             days = np.tile(self.day, self.num_models)
             drv = self.inputdataprovider(days, np.tile(-1, len(days)))
         else:
@@ -272,11 +269,9 @@ class BatchModelEngine(BaseEngine):
 
         drv = self.add_variables(drv, **kwargs)
         self._drv = drv
-        print(f"WEATHER TIME: {time.perf_counter() - st}")
-        st = time.perf_counter()
         self.calc_rates(days, drv)
         self.integrate(days, delt)
-        print(f"WF TIME: {time.perf_counter() - st}")
+        self.day += np.timedelta64(1, "D")
 
     def calc_rates(self, day: date, drv: DFTensorWeatherDataContainer) -> None:
         """
@@ -332,7 +327,7 @@ class BatchModelEngine(BaseEngine):
         """
         Get the observable output of the model
         """
-        return self.model.get_output(va=self.output_vars if output_vars == None else output_vars)
+        return self.model.get_output(va=self.output_vars)
 
     def get_params(self) -> dict:
         """
