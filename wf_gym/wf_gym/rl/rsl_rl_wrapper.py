@@ -1,0 +1,49 @@
+import math
+
+import torch
+from rsl_rl.env import VecEnv
+from tensordict import TensorDict
+
+from wf_gym.envs import WofostEnv
+
+
+class WfRslRlEnv(VecEnv):
+    def __init__(self, env: WofostEnv):
+        self._env = env
+        self._cfg = None
+
+    @property
+    def cfg(self) -> dict:
+        return self._cfg
+
+    @property
+    def num_actions(self) -> int:
+        """Return the number of actions."""
+        return math.prod(self._env.single_action_space.shape)
+
+    @property
+    def num_envs(self) -> int:
+        return self._env.num_envs
+
+    @property
+    def max_episode_length(self) -> torch.Tensor:
+        return self._env.max_ep_len
+
+    @property
+    def episode_length_buf(self) -> torch.Tensor:
+        return self._env.curr_ep_step
+
+    @property
+    def device(self) -> torch.device | str:
+        return self._env.device
+
+    def get_observations(self) -> TensorDict:
+        """Get observations from the environment."""
+        obs = self._env._get_obs()
+        return TensorDict({"policy": obs})
+
+    def step(self, actions) -> tuple[TensorDict, torch.Tensor, torch.Tensor, dict]:
+        """Apply actions to the environment and take a step."""
+        obs, rewards, term, trunc, info = self._env.step(actions)
+
+        return TensorDict({"policy": obs}), rewards, term | trunc, info
