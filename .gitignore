@@ -1,1 +1,16 @@
-*.vscode
+**/.idea/
+**/.vscode/
+
+**/output/*
+**/outputs/*
+**/_outputs/*
+**/videos/*
+**/wandb/*
+
+tests/
+
+.ruff_cache/
+
+**/__pycache__/
+
+**events.out/tfevents
