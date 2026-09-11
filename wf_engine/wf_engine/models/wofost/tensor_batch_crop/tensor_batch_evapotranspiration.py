@@ -138,23 +138,24 @@ class EvapotranspirationCO2_TensorBatch(BatchTensorModel):
 
         rfws_mask = r.RFWS < 1.0
         r.IDWS = r.IDWS * (~rfws_mask) + rfws_mask
-        self._IDWST[rfws_mask] += 1
+        self._IDWST = self._IDWST + rfws_mask.to(self._IDWST.dtype)
 
         rfos_mask = r.RFOS < 1.0
         r.IDOS = r.IDOS * (~rfos_mask) + rfos_mask
-        self._IDOST[rfos_mask] += 1
+        self._IDOST = self._IDOST + rfos_mask.to(self._IDOST.dtype)
 
-        r.EVWMX[_emerging] = 0.0
-        r.EVSMX[_emerging] = 0.0
-        r.TRAMX[_emerging] = 0.0
-        r.TRA[_emerging] = 0.0
-        r.IDOS[_emerging] = 0.0
-        r.IDWS[_emerging] = 0.0
-        r.RFWS[_emerging] = 0.0
-        r.RFOS[_emerging] = 0.0
-        r.RFTRA[_emerging] = 0.0
-        self._IDWST[_emerging] = 0.0
-        self._IDOST[_emerging] = 0.0
+        alive = (~_emerging).to(r.EVWMX.dtype)
+        r.EVWMX = r.EVWMX * alive
+        r.EVSMX = r.EVSMX * alive
+        r.TRAMX = r.TRAMX * alive
+        r.TRA = r.TRA * alive
+        r.IDOS = r.IDOS * alive
+        r.IDWS = r.IDWS * alive
+        r.RFWS = r.RFWS * alive
+        r.RFOS = r.RFOS * alive
+        r.RFTRA = r.RFTRA * alive
+        self._IDWST = self._IDWST * alive
+        self._IDOST = self._IDOST * alive
 
         self.rates._update_kiosk()
         return r.TRA, r.TRAMX

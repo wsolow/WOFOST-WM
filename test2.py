@@ -8,7 +8,7 @@ from wf_engine.engine import BatchModelEngine
 
 def main():
 
-    config = OmegaConf.load("_config/_train_config/wofost.yaml")
+    config = OmegaConf.load("_config/_train_config/wofost_np.yaml")
     engine = BatchModelEngine(config["MConfig"], device="np")
     data = []
     st = time.perf_counter()

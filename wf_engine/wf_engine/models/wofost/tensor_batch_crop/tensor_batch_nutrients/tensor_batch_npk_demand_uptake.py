@@ -216,19 +216,54 @@ class NPK_Demand_Uptake_TensorBatch(BatchTensorModel):
         N_mask = r.NDEMAND == 0.0
         P_mask = r.PDEMAND == 0.0
         K_mask = r.KDEMAND == 0.0
-        r.RNUPTAKELV[~N_mask] = ((r.NDEMANDLV / (r.NDEMAND.clamp(min=EPS))) * (r.RNUPTAKE + r.RNFIXATION))[~N_mask]
 
-        r.RNUPTAKEST[~N_mask] = ((r.NDEMANDST / (r.NDEMAND.clamp(min=EPS))) * (r.RNUPTAKE + r.RNFIXATION))[~N_mask]
+        r.RNUPTAKELV = torch.where(
+            ~N_mask,
+            ((r.NDEMANDLV / (r.NDEMAND.clamp(min=EPS))) * (r.RNUPTAKE + r.RNFIXATION)),
+            r.RNUPTAKELV,
+        )
+        r.RNUPTAKEST = torch.where(
+            ~N_mask,
+            (r.NDEMANDST / r.NDEMAND.clamp(min=EPS)) * (r.RNUPTAKE + r.RNFIXATION),
+            r.RNUPTAKEST,
+        )
+        r.RNUPTAKERT = torch.where(
+            ~N_mask,
+            (r.NDEMANDRT / r.NDEMAND.clamp(min=EPS)) * (r.RNUPTAKE + r.RNFIXATION),
+            r.RNUPTAKERT,
+        )
 
-        r.RNUPTAKERT[~N_mask] = ((r.NDEMANDRT / (r.NDEMAND.clamp(min=EPS))) * (r.RNUPTAKE + r.RNFIXATION))[~N_mask]
+        r.RPUPTAKELV = torch.where(
+            ~P_mask,
+            (r.PDEMANDLV / r.PDEMAND.clamp(min=EPS)) * r.RPUPTAKE,
+            r.RPUPTAKELV,
+        )
+        r.RPUPTAKEST = torch.where(
+            ~P_mask,
+            (r.PDEMANDST / r.PDEMAND.clamp(min=EPS)) * r.RPUPTAKE,
+            r.RPUPTAKEST,
+        )
+        r.RPUPTAKERT = torch.where(
+            ~P_mask,
+            (r.PDEMANDRT / r.PDEMAND.clamp(min=EPS)) * r.RPUPTAKE,
+            r.RPUPTAKERT,
+        )
 
-        r.RPUPTAKELV[~P_mask] = ((r.PDEMANDLV / (r.PDEMAND.clamp(min=EPS))) * r.RPUPTAKE)[~P_mask]
-        r.RPUPTAKEST[~P_mask] = ((r.PDEMANDST / (r.PDEMAND.clamp(min=EPS))) * r.RPUPTAKE)[~P_mask]
-        r.RPUPTAKERT[~P_mask] = ((r.PDEMANDRT / (r.PDEMAND.clamp(min=EPS))) * r.RPUPTAKE)[~P_mask]
-
-        r.RKUPTAKELV[~K_mask] = ((r.KDEMANDLV / (r.KDEMAND.clamp(min=EPS))) * r.RKUPTAKE)[~K_mask]
-        r.RKUPTAKEST[~K_mask] = ((r.KDEMANDST / (r.KDEMAND.clamp(min=EPS))) * r.RKUPTAKE)[~K_mask]
-        r.RKUPTAKERT[~K_mask] = ((r.KDEMANDRT / (r.KDEMAND.clamp(min=EPS))) * r.RKUPTAKE)[~K_mask]
+        r.RKUPTAKELV = torch.where(
+            ~K_mask,
+            (r.KDEMANDLV / r.KDEMAND.clamp(min=EPS)) * r.RKUPTAKE,
+            r.RKUPTAKELV,
+        )
+        r.RKUPTAKEST = torch.where(
+            ~K_mask,
+            (r.KDEMANDST / r.KDEMAND.clamp(min=EPS)) * r.RKUPTAKE,
+            r.RKUPTAKEST,
+        )
+        r.RKUPTAKERT = torch.where(
+            ~K_mask,
+            (r.KDEMANDRT / r.KDEMAND.clamp(min=EPS)) * r.RKUPTAKE,
+            r.RKUPTAKERT,
+        )
 
         # Set to 0 based on _emerging
         r.RNUPTAKELV[_emerging] = 0.0

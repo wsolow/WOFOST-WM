@@ -84,9 +84,9 @@ class WOFOST_Leaf_Dynamics_NPK_TensorBatch(BatchTensorModel):
         DWLV = 0.0
         TWLV = WLV + DWLV
 
-        SLA = torch.zeros((self.num_models, self.MAX_LEN)).to(self.device)
-        LVAGE = torch.zeros((self.num_models, self.MAX_LEN)).to(self.device)
-        LV = torch.zeros((self.num_models, self.MAX_LEN)).to(self.device)
+        SLA = torch.zeros((self.num_models, self.MAX_LEN), device=self.device)
+        LVAGE = torch.zeros((self.num_models, self.MAX_LEN), device=self.device)
+        LV = torch.zeros((self.num_models, self.MAX_LEN), device=self.device)
         SLA[:, 0] = p.SLATB(k.DVS)
         LV[:, 0] = WLV
 
@@ -104,7 +104,9 @@ class WOFOST_Leaf_Dynamics_NPK_TensorBatch(BatchTensorModel):
         self.LV = LV
         self.SLA = SLA
         self.LVAGE = LVAGE
-        self.LVPOINTER = torch.ones((self.num_models,)).to(self.device)
+        self.LVPOINTER = torch.ones((self.num_models,), device=self.device)
+        self._age_idx = torch.arange(self.MAX_LEN, device=self.device).unsqueeze(0)
+        self._zero_n = torch.zeros((self.num_models,), device=self.device)
 
         self.states = self.StateVariables(
             num_models=self.num_models,
@@ -152,7 +154,7 @@ class WOFOST_Leaf_Dynamics_NPK_TensorBatch(BatchTensorModel):
         if "RF_FROST" in self.kiosk:
             r.DSLV3 = s.WLV * k.RF_FROST
         else:
-            r.DSLV3 = torch.zeros((self.num_models,)).to(self.device)
+            r.DSLV3 = s.WLV * 0.0
 
         r.DSLV4 = s.WLV * p.RDRLV_NPK * (1.0 - k.NPKI)
         r.DSLV = torch.max(torch.max(r.DSLV1, r.DSLV2), r.DSLV3) + r.DSLV4
@@ -174,9 +176,8 @@ class WOFOST_Leaf_Dynamics_NPK_TensorBatch(BatchTensorModel):
 
         r.GLASOL = (r.GRLV * r.SLAT) * (laiexp_mask)
 
-        r.SLAT[laiexp_mask & (r.GRLV > 0.0)] = (torch.min(r.GLAIEX, r.GLASOL) / r.GRLV.clamp(min=EPS))[
-            laiexp_mask & (r.GRLV > 0.0)
-        ]
+        slat_mask = laiexp_mask & (r.GRLV > 0.0)
+        r.SLAT = torch.where(slat_mask, torch.min(r.GLAIEX, r.GLASOL) / r.GRLV.clamp(min=EPS), r.SLAT)
 
         # Evaluate to 0 when _emerging
         r.GRLV[_emerging] = 0.0
@@ -206,35 +207,43 @@ class WOFOST_Leaf_Dynamics_NPK_TensorBatch(BatchTensorModel):
         Process tLV, tLVAGE, tSLA tensors based on demand tDRLV (shape: batch_size,).
         tLV, tLVAGE, tSLA: tensors of shape (batch_size, history_length).
         Returns updated tensors and tDRLV.
+
+        Vectorized right-to-left residual drain (same semantics as the prior
+        Python loop over cohorts from oldest to newest).
         """
-        batch_size, history_length = tLV.shape
+        # Flip so index 0 is the oldest cohort (peel order)
+        LV_flip = torch.flip(tLV, dims=[1])
+        AGE_flip = torch.flip(tLVAGE, dims=[1])
+        SLA_flip = torch.flip(tSLA, dims=[1])
 
-        # Process from end to start (right to left)
-        for i in reversed(range(history_length)):
-            remaining = tDRLV > 0
+        prev = LV_flip.cumsum(dim=1) - LV_flip
+        remaining_at = tDRLV.unsqueeze(1) - prev
+        take = remaining_at.clamp(min=0.0)
+        take = torch.minimum(take, LV_flip)
 
-            if not remaining.any():
-                break
-            LVweight = tLV[:, i]
+        # Full removal when demand remaining at this cohort > 0 and covers weight
+        # (includes zero-weight slots while demand remains — matches loop)
+        full_remove = (remaining_at > 0.0) & (take >= LV_flip)
 
-            # Case 1: Full removal (demand >= LVweight)
-            full_remove = (tDRLV >= LVweight) & remaining
-            tDRLV[full_remove] = (tDRLV - LVweight)[full_remove]
-            tLV[full_remove, i] = 0.0
-            tLVAGE[full_remove, i] = 0.0
-            tSLA[full_remove, i] = 0.0
-            tLVPOINTER[full_remove & (i < tLVPOINTER)] = (tLVPOINTER - 1)[full_remove & (i < tLVPOINTER)]
+        LV_flip = LV_flip - take
+        AGE_flip = torch.where(full_remove, torch.zeros_like(AGE_flip), AGE_flip)
+        SLA_flip = torch.where(full_remove, torch.zeros_like(SLA_flip), SLA_flip)
 
-            # Case 2: Partial removal (demand < LVweight)
-            partial_remove = (tDRLV < LVweight) & remaining
-            tLV[partial_remove, i] = (LVweight - tDRLV)[partial_remove]
-            tDRLV[partial_remove] = 0.0
+        tLV = torch.flip(LV_flip, dims=[1])
+        tLVAGE = torch.flip(AGE_flip, dims=[1])
+        tSLA = torch.flip(SLA_flip, dims=[1])
+
+        # LVPOINTER decrements once per full removal at index i < LVPOINTER
+        # (equivalent to sequential right-to-left updates; see audit notes)
+        full_remove_orig = torch.flip(full_remove, dims=[1])
+        in_range = self._age_idx < tLVPOINTER.unsqueeze(1)
+        tLVPOINTER = tLVPOINTER - (full_remove_orig & in_range).to(tLVPOINTER.dtype).sum(dim=1)
+
         return tLV, tLVAGE, tSLA, tLVPOINTER
 
     def integrate(self, day: date, delt: float = 1.0) -> None:
         """Integrate state rates to new state"""
 
-        p = self.params
         r = self.rates
         s = self.states
 
@@ -246,15 +255,12 @@ class WOFOST_Leaf_Dynamics_NPK_TensorBatch(BatchTensorModel):
 
         tLV, tLVAGE, tSLA, tLVPOINTER = self.process_LV(tLV, tLVAGE, tSLA, tDRLV, tLVPOINTER)
 
-        updates = torch.zeros_like(tLVAGE).to(self.device)
+        age_mask = (self._age_idx < (tLVPOINTER.unsqueeze(1) + 1)).to(tLVAGE.dtype)
+        tLVAGE = tLVAGE + r.FYSAGE.unsqueeze(1) * age_mask
 
-        mask = torch.arange(tLV.shape[1], device=self.device).unsqueeze(0) < (tLVPOINTER.unsqueeze(1) + 1)
-        updates[mask] = r.FYSAGE.unsqueeze(1).expand_as(updates)[mask]
-        tLVAGE = tLVAGE + updates
-
-        tLV = tensor_appendleft(tLV, r.GRLV)
-        tSLA = tensor_appendleft(tSLA, r.SLAT)
-        tLVAGE = tensor_appendleft(tLVAGE, torch.zeros((self.num_models,)).to(self.device))
+        tensor_appendleft(tLV, r.GRLV)
+        tensor_appendleft(tSLA, r.SLAT)
+        tensor_appendleft(tLVAGE, self._zero_n)
         tLVPOINTER = tLVPOINTER + 1
 
         s.LASUM = torch.sum(tLV * tSLA, dim=1)
@@ -286,9 +292,9 @@ class WOFOST_Leaf_Dynamics_NPK_TensorBatch(BatchTensorModel):
         DWLV = 0.0
         TWLV = WLV + DWLV
 
-        SLA = torch.zeros((self.num_models, self.MAX_LEN)).to(self.device)
-        LVAGE = torch.zeros((self.num_models, self.MAX_LEN)).to(self.device)
-        LV = torch.zeros((self.num_models, self.MAX_LEN)).to(self.device)
+        SLA = torch.zeros((self.num_models, self.MAX_LEN), device=self.device)
+        LVAGE = torch.zeros((self.num_models, self.MAX_LEN), device=self.device)
+        LV = torch.zeros((self.num_models, self.MAX_LEN), device=self.device)
         SLA[:, 0] = p.SLATB(k.DVS)
         LV[:, 0] = WLV
 

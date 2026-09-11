@@ -119,13 +119,29 @@ def tensor_appendleft(tensor: torch.Tensor, new_values: torch.Tensor) -> torch.T
     """
     # Make sure new_values can broadcast to tensor shape except last dim = 1
     if not isinstance(new_values, torch.Tensor):
-        new_values = torch.tensor(new_values).to(tensor.device)
+        new_values = torch.as_tensor(new_values, device=tensor.device, dtype=tensor.dtype)
     new_values = new_values.unsqueeze(-1) if new_values.ndim == 0 else new_values
     new_values = new_values.unsqueeze(-1) if new_values.dim() == tensor.dim() - 1 else new_values
 
     # Shift right by slicing all except last element on last dim
     shifted = torch.cat([new_values, tensor[..., :-1]], dim=-1)
     return shifted
+
+
+def tensor_appendleft(tensor: torch.Tensor, new_values: torch.Tensor) -> torch.Tensor:
+    """
+    In-place appendleft: write new_values at index 0, shift right, drop last.
+    Avoids allocating a full replacement tensor via cat when possible.
+    """
+    if not isinstance(new_values, torch.Tensor):
+        new_values = torch.as_tensor(new_values, device=tensor.device, dtype=tensor.dtype)
+    if new_values.dim() == tensor.dim() - 1:
+        new_values = new_values.unsqueeze(-1)
+    # Overlapping copy: clone the retained slice, then write
+    retained = tensor[..., :-1].clone()
+    tensor[..., 1:] = retained
+    tensor[..., 0] = new_values.squeeze(-1) if new_values.shape[-1] == 1 else new_values[..., 0]
+    return tensor
 
 
 def np_appendleft(arr: np.ndarray, new_values: np.ndarray) -> np.ndarray:

@@ -1,4 +1,5 @@
 import os
+import time
 
 import gymnasium as gym
 import numpy as np
@@ -84,6 +85,7 @@ class WofostEnv:
     def _run_model(self, num_days: int) -> None:
 
         for i in range(num_days):
+            st = time.perf_counter()
             self._drv = self.inputdataprovider(self.curr_doy)
             dates = self.start_dates + self.np_curr_doy
 
@@ -91,6 +93,7 @@ class WofostEnv:
             self.model.integrate(dates, 1.0)
             self.curr_doy = self.curr_doy + 1
             self.np_curr_doy = self.np_curr_doy + 1
+            # perf_counter() - st)
 
     def _get_obs(self) -> torch.Tensor:
         return self.model.get_output(va=self.output_vars)

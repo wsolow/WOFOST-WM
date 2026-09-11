@@ -54,9 +54,7 @@ class WOFOST_Maintenance_Respiration_TensorBatch(BatchTensorModel):
 
         RMRES = RMRES * p.RFSETB(k.DVS)
         TEFF = p.Q10 ** ((drv.TEMP - 25.0) / 10.0)
-        self.rates.PMRES = RMRES * TEFF
-
-        self.rates.PMRES[_emerging] = 0.0
+        self.rates.PMRES = RMRES * TEFF * (~_emerging).to(RMRES.dtype)
 
         self.rates._update_kiosk()
 
