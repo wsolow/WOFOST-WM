@@ -8,11 +8,13 @@
 **/wandb/*
 
 tests/
+test/
 discrete_rsl_rl/
 
+**.pt
 
 .ruff_cache/
 
 **/__pycache__/
 
-**events.out/tfevents
+**events.out.tfevents
