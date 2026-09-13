@@ -1,5 +1,4 @@
-import math
-
+import gymnasium as gym
 import torch
 from rsl_rl.env import VecEnv
 from tensordict import TensorDict
@@ -19,7 +18,12 @@ class WfRslRlEnv(VecEnv):
     @property
     def num_actions(self) -> int:
         """Return the number of actions."""
-        return math.prod(self._env.single_action_space.shape)
+        if isinstance(self._env.single_action_space, gym.spaces.Box):
+            return self._env.single_action_space.shape
+        elif isinstance(self._env.single_action_space, gym.spaces.MultiDiscrete):
+            return self._env.single_action_space.nvec.tolist()
+        elif isinstance(self._env.single_action_space, gym.spaces.Discrete):
+            return [self._env.single_action_space.n.item()]
 
     @property
     def num_envs(self) -> int:

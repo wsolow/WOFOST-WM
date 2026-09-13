@@ -8,6 +8,8 @@
 **/wandb/*
 
 tests/
+discrete_rsl_rl/
+
 
 .ruff_cache/
 

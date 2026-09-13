@@ -566,19 +566,31 @@ class TensorNASAPowerWeatherDataProvider(NASAPowerWeatherData):
     """Data provider for tensor version of NasaPower."""
 
     def __init__(
-        self, latitude: float, longitude: float, force_update: bool = False, ETmodel: str = "PM", device="cpu"
+        self,
+        num_envs: int,
+        latitude: float,
+        longitude: float,
+        force_update: bool = False,
+        ETmodel: str = "PM",
+        device="cpu",
     ) -> None:
 
         super().__init__(latitude, longitude, force_update, ETmodel, device)
 
         self.store = TensorDict(self.store, device=self.device, batch_size=[self.store["DAY"].shape[0]])
         self._weather_keys = list(self.store.keys())
+        self.num_envs = num_envs
+        self._start_inds = torch.zeros((num_envs,), device=self.device, dtype=torch.int64)
 
-    def reset(self, start_dates: np.ndarray) -> None:
+    def reset(self, start_dates: np.ndarray, inds: torch.Tensor) -> None:
         """Get the initial indicies of the start dates to perform fast indexing."""
+        assert len(start_dates) == len(inds)
+
         yyyymmdd = pd.to_datetime(start_dates).strftime("%Y%m%d").astype(int).to_numpy().copy()
-        mask = torch.isin(self.store["DAY"], torch.as_tensor(yyyymmdd, device=self.device))
-        self._start_inds = torch.nonzero(mask, as_tuple=True)[0]  # TODO: This compresses values
+        # Since self.store["DAY"] is sorted, by date ascending, we can just search through it
+        self._start_inds[inds] = torch.searchsorted(
+            self.store["DAY"], torch.as_tensor(yyyymmdd, device=self.device, dtype=torch.float64), side="left"
+        )[inds]
 
     @override
     def __call__(self, doy: torch.Tensor) -> DFTensorWeatherDataContainer:
