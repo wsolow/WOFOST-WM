@@ -1,0 +1,37 @@
+import argparse
+from datetime import datetime
+
+from rl.util import build_env, build_runner
+
+
+def main():
+    # Define CLI Args
+    parser = argparse.ArgumentParser(description="Evaluate a trained RSL-RL agent.")
+    parser.add_argument(
+        "--env_config",
+        type=str,
+        default="_config/_env_config/wofost.yaml",
+        help="Path to the env OmegaConf config (same as used for training).",
+    )
+    parser.add_argument(
+        "--rl_config",
+        type=str,
+        default="_config/_rl_config/rsl_config.yaml",
+        help="Path to the rsl_rl train_cfg yaml.",
+    )
+    parser.add_argument("--num_iterations", type=int, default=100)
+    parser.add_argument("--log_dir", type=str, default="test")
+    parser.add_argument("--device", type=str, default="cuda")
+
+    args = parser.parse_args()
+
+    # Create environment
+    log_dir = f"{args.log_dir}/{datetime.now().strftime('%Y%m%d_%H%M%S')}"
+    env = build_env(args.env_config, log_dir)
+
+    runner = build_runner(env, args.rl_config, log_dir=log_dir, device=args.device)
+    runner.learn(num_learning_iterations=args.num_iterations)
+
+
+if __name__ == "__main__":
+    main()

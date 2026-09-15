@@ -1,0 +1,74 @@
+import os
+
+import numpy as np
+import torch
+import yaml
+from omegaconf import OmegaConf
+from rsl_rl.env.vec_env import VecEnv
+from rsl_rl.runners.on_policy_runner import OnPolicyRunner
+
+from wf_gym import create_wf_env
+
+
+def build_env(env_config: str, log_dir: str):
+    env_config = OmegaConf.load(env_config)
+    os.makedirs(log_dir, exist_ok=True)
+
+    with open(f"{log_dir}/env_config.yaml", "w") as f:
+        yaml.safe_dump(OmegaConf.to_container(env_config, resolve=True), f)
+    return create_wf_env("wf-v0", env_config, wrap="rsl_rl")
+
+
+def build_runner(env, rsl_config_path: str, log_dir: str, device: str) -> OnPolicyRunner:
+    """Construct a runner using the same rsl_rl train config used for training."""
+    with open(rsl_config_path) as file:
+        rl_config = yaml.safe_load(file)
+    with open(f"{log_dir}/rl_config.yaml", "w") as f:
+        yaml.safe_dump(rl_config, f)
+    return OnPolicyRunner(env, rl_config["train_cfg"], log_dir=log_dir, device=device)
+
+
+def load_runner(env, rsl_config_path: str, device: str) -> OnPolicyRunner:
+    """Construct a runner using the same rsl_rl train config used for training."""
+    with open(rsl_config_path) as file:
+        rl_config = yaml.safe_load(file)
+
+    return OnPolicyRunner(env, rl_config["train_cfg"], log_dir=None, device=device)
+
+
+def load_policy(runner: OnPolicyRunner, checkpoint: str, device: str):
+    """Load a checkpoint into the runner and return an inference-only policy callable."""
+    runner.load(checkpoint)
+    policy = runner.get_inference_policy(device=device)
+    return policy
+
+
+@torch.no_grad()
+def run_episode(env: VecEnv, policy, device: str, max_steps: int = 1000):
+    """
+    Roll out one episode with a deterministic (inference) policy.
+
+    Returns:
+        rewards: np.ndarray of shape (T,) - per-step reward (mean across parallel
+                 envs if num_envs > 1, so this works whether env has 1 or many envs)
+        episode_length: int - number of steps actually taken before all envs reset/done
+    """
+    obs = env.get_observations()
+    rewards = []
+    actions = []
+    observations = []
+
+    for _ in range(max_steps):
+        action = policy(obs)
+        obs, rew, dones, _ = env.step(action)
+
+        if torch.is_tensor(dones):
+            done_any = bool(dones.any().item())
+        else:
+            done_any = bool(np.any(dones))
+        if done_any:
+            break
+        rewards.append(rew.cpu().numpy())
+        actions.append(env.unwrapped.true_action(action).cpu().numpy())
+        observations.append(env.unwrapped._unnormalize_obs(obs["policy"]).cpu().numpy())
+    return np.stack(rewards), len(rewards), np.stack(actions), np.stack(observations)

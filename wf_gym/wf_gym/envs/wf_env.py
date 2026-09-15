@@ -1,4 +1,5 @@
 import os
+from collections import deque
 from pathlib import Path
 
 import gymnasium as gym
@@ -44,6 +45,7 @@ class WofostEnv:
         self.start_day = cfg.WConfig.start_day
         self.start_month = cfg.WConfig.start_month
         self.year_range = cfg.WConfig.year_range
+        self.lag_time = cfg.EnvConfig.lag_time
 
         self.single_observation_space = gym.spaces.Box(
             low=-float("inf"), high=float("inf"), shape=(len(self.crop_output + self.weather_output),)
@@ -66,6 +68,11 @@ class WofostEnv:
         self.curr_ep_step = torch.zeros(self.num_envs, device=self.device)
         self.curr_doy = torch.zeros(self.num_envs, device=self.device, dtype=torch.int32)
         self.np_curr_doy = np.zeros(self.num_envs, dtype=np.int32)
+
+        # Add the actions to the queue
+        self.action_queue = deque()
+        for _ in range(self.lag_time):
+            self.action_queue.append(torch.zeros(size=self.action_space.shape, device=self.device))
 
         # Initialize the environment
         self._reset_idx(torch.ones((self.num_envs,), device=self.device, dtype=torch.bool))
@@ -99,6 +106,10 @@ class WofostEnv:
         self.inputdataprovider.reset(self.start_dates, inds)
         self._drv = self.inputdataprovider(self.curr_doy)
 
+        # Reset the indices in the action queue
+        for i in range(self.lag_time):
+            self.action_queue[i][inds] = 0.0
+
     def step(self, action: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor, dict]:
         """Step through the environment
 
@@ -106,6 +117,10 @@ class WofostEnv:
             action: Shape of (num_envs, num_actions)
 
         """
+        # Push and pop action from queue
+        self.action_queue.append(action)
+        action = self.action_queue.popleft()
+
         if isinstance(self.single_action_space, gym.spaces.Discrete):
             action = self._decode_discrete_action(action, self._nvec)
         elif isinstance(self.single_action_space, gym.spaces.Box):
@@ -114,7 +129,7 @@ class WofostEnv:
         self.model.apply_action(
             action[:, 0] * self.fert_amount,
             action[:, 1] * self.fert_amount,
-            action[:, 1] * self.fert_amount,
+            action[:, 2] * self.fert_amount,
             action[:, 3] * self.irrig_amount,
         )
 
@@ -171,7 +186,7 @@ class WofostEnv:
         """
         Normalize the observation
         """
-        obs = obs * (self._obs_norm_ranges[:, 1] - self._obs_norm_ranges[:, 0] + 1e-12) + self.ranges[:, 0]
+        obs = obs * (self._obs_norm_ranges[:, 1] - self._obs_norm_ranges[:, 0] + 1e-12) + self._obs_norm_ranges[:, 0]
 
         return obs
 
@@ -213,4 +228,25 @@ class WofostEnv:
         value = action_idx - offsets[slot]
         actions = torch.zeros(self.num_envs, nvec.shape[0], dtype=action_idx.dtype, device=action_idx.device)
 
+        if slot.ndim == 1:
+            slot = slot.unsqueeze(1)
+        if value.ndim == 1:
+            value = value.unsqueeze(1)
+
         return actions.scatter_(1, slot, value)
+
+    def true_action(self, action) -> torch.Tensor:
+        if isinstance(self.single_action_space, gym.spaces.Discrete):
+            action = self._decode_discrete_action(action, self._nvec)
+        elif isinstance(self.single_action_space, gym.spaces.Box):
+            action = torch.sigmoid(action)
+
+        return torch.stack(
+            [
+                action[:, 0] * self.fert_amount,
+                action[:, 1] * self.fert_amount,
+                action[:, 2] * self.fert_amount,
+                action[:, 3] * self.irrig_amount,
+            ],
+            dim=-1,
+        )

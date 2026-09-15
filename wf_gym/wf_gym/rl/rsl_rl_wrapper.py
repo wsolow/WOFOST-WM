@@ -41,6 +41,10 @@ class WfRslRlEnv(VecEnv):
     def device(self) -> torch.device | str:
         return self._env.device
 
+    @property
+    def unwrapped(self) -> WofostEnv:
+        return self._env
+
     def get_observations(self) -> TensorDict:
         """Get observations from the environment."""
         obs = self._env._get_obs()

@@ -3,7 +3,7 @@ train_cfg:
   num_steps_per_env: 80
   seed: 1
   obs_groups: {"policy": ["policy"], "critic": ["policy"]}
-  save_interval: 8
+  save_interval: 50
   empirical_normalization: null
   runner:
      checkpoint: -1

@@ -21,6 +21,7 @@ EnvConfig:
     fert_amount: 20   # kg/ha
     irrig_amount: 1 # cm/ha
     action_interval: 7
+    lag_time: 7
     normalize_obs: True
 
 
