@@ -33,10 +33,14 @@ def main():
 
     runner = load_runner(env, f"{args.log_dir}/{args.rl_config}", device=args.device)
     policy = load_policy(runner, f"{args.log_dir}/{args.checkpoint}", device=args.device)
+    # policy = NetherlandsReactiveNitrogen(env, env_config)
+    # policy.reset()
 
     all_episode_rewards = []
     all_episode_actions = []
     for ep in range(args.num_episodes):
+        if hasattr(policy, "reset"):
+            policy.reset()
         rewards, length, actions, _ = run_episode(env, policy, args.device, max_steps=args.max_steps)
         print(f"Episode {ep}: length={length}, total reward={rewards.sum():.4f}")
         all_episode_rewards.append(rewards)

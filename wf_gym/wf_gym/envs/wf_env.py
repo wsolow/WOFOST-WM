@@ -237,7 +237,7 @@ class WofostEnv:
     def _get_reward(self, action: torch.Tensor) -> torch.Tensor:
         return (
             (1 * (self.model.get_output(va=["WSO"]).squeeze() - self._curr_yield)).clamp(min=0.0)
-            - 2 * action[:, 0:3].sum()
+            - 1 * action[:, 0:3].sum(dim=1)
         ) / 1000
 
     def _get_dones(self) -> tuple[torch.Tensor, torch.Tensor]:

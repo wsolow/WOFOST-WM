@@ -1,4 +1,5 @@
 import os
+from collections.abc import Callable
 
 import numpy as np
 import torch
@@ -19,24 +20,32 @@ def build_env(env_config: str, log_dir: str):
     return create_wf_env("wf-v0", env_config, wrap="rsl_rl")
 
 
-def build_runner(env, rsl_config_path: str, log_dir: str, device: str) -> OnPolicyRunner:
-    """Construct a runner using the same rsl_rl train config used for training."""
+def load_rl_config(rsl_config_path: str) -> dict:
+    """Load an RSL-RL yaml config (expects a top-level ``train_cfg`` key)."""
     with open(rsl_config_path) as file:
-        rl_config = yaml.safe_load(file)
+        return yaml.safe_load(file)
+
+
+def build_runner_from_cfg(env, rl_config: dict, log_dir: str, device: str) -> OnPolicyRunner:
+    """Construct a runner from an in-memory RSL-RL config dict."""
+    os.makedirs(log_dir, exist_ok=True)
     with open(f"{log_dir}/rl_config.yaml", "w") as f:
         yaml.safe_dump(rl_config, f)
     return OnPolicyRunner(env, rl_config["train_cfg"], log_dir=log_dir, device=device)
 
 
+def build_runner(env, rsl_config_path: str, log_dir: str, device: str) -> OnPolicyRunner:
+    """Construct a runner using the same rsl_rl train config used for training."""
+    return build_runner_from_cfg(env, load_rl_config(rsl_config_path), log_dir=log_dir, device=device)
+
+
 def load_runner(env, rsl_config_path: str, device: str) -> OnPolicyRunner:
     """Construct a runner using the same rsl_rl train config used for training."""
-    with open(rsl_config_path) as file:
-        rl_config = yaml.safe_load(file)
-
+    rl_config = load_rl_config(rsl_config_path)
     return OnPolicyRunner(env, rl_config["train_cfg"], log_dir=None, device=device)
 
 
-def load_policy(runner: OnPolicyRunner, checkpoint: str, device: str):
+def load_policy(runner: OnPolicyRunner, checkpoint: str, device: str) -> Callable:
     """Load a checkpoint into the runner and return an inference-only policy callable."""
     runner.load(checkpoint)
     policy = runner.get_inference_policy(device=device)
