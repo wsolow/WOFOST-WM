@@ -2,6 +2,11 @@ MConfig:
     config_fpath: _config/_crop_config/
     model: WOFOST_TensorBatch
     model_parameters: wheat:Winter_Wheat_101
+FConfig:
+    config_fpath: _config/_crop_config/
+    model: Forecast_Phenology_TensorBatch
+    model_parameters: wheat_phenology:Winter_Wheat_101
+    output_vars: [DVS]
 WConfig:
     latitude: 52
     longitude: 5
@@ -12,7 +17,7 @@ WConfig:
     start_month: 01
     year_range: [1984, 2023]
 EnvConfig:
-    num_envs: 1024
+    num_envs: 1
     seed: 0
     device: "cuda"
     num_days: 250
@@ -21,7 +26,13 @@ EnvConfig:
     fert_amount: 20   # kg/ha
     irrig_amount: 1 # cm/ha
     action_interval: 7
-    lag_time: 7
+    lag_time: 0
     normalize_obs: True
+    past_weather: all # all, avg, None
+    future_weather: all # all, avg, None
+    future_weather_len: 7
+    future_weather_noise: 0.0
+    use_forecast_model: True
+    forecast_model_len: 7
 
 

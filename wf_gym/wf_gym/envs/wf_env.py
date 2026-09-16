@@ -20,22 +20,20 @@ class WofostEnv:
         self.cfg = cfg
         self.num_envs = cfg.EnvConfig.num_envs
         self.device = cfg.EnvConfig.device
-        self.model_constr = get_models(f"{os.getcwd()}/wf_engine/wf_engine/models")[cfg.MConfig.model]
+        torch.manual_seed(cfg.EnvConfig.seed)
+        np.random.seed(cfg.EnvConfig.seed)
 
-        self.params = param_loader(cfg.MConfig)  # TODO: here is where we can batch the params and domain randomize
-        self.kiosk = VariableKiosk()
-        self.model = self.model_constr(
-            None,
-            self.kiosk,
-            self.params,
-            self.device,
-            num_models=self.num_envs,
-        )
+        # Set up model
+        self._setup_model()
+        self._setup_forecast_model()
 
+        # Set up weather
         self.inputdataprovider = TensorNASAPowerWeatherDataProvider(
             self.num_envs, self.cfg.WConfig.latitude, self.cfg.WConfig.longitude, device=self.device
         )
 
+        # Set up cfg
+        self.max_ep_len = cfg.EnvConfig.num_days
         self.weather_input = cfg.WConfig.weather_input
         self.weather_output = cfg.WConfig.weather_output
         self.crop_output = cfg.WConfig.crop_output
@@ -46,28 +44,21 @@ class WofostEnv:
         self.start_month = cfg.WConfig.start_month
         self.year_range = cfg.WConfig.year_range
         self.lag_time = cfg.EnvConfig.lag_time
+        self.past_weather = cfg.EnvConfig.past_weather
+        self.weather_forecast = cfg.EnvConfig.future_weather
+        self.weather_forecast_len = cfg.EnvConfig.future_weather_len
+        self.weather_forecast_noise = cfg.EnvConfig.future_weather_noise
+        self.use_forecast_model = cfg.EnvConfig.use_forecast_model
+        self.forecast_model_len = cfg.EnvConfig.forecast_model_len
+        self.forecast_model_output = cfg.FConfig.output_vars
 
-        self.single_observation_space = gym.spaces.Box(
-            low=-float("inf"), high=float("inf"), shape=(len(self.crop_output + self.weather_output),)
-        )
-
-        # Configure the action space for RL learning
-        if self.cfg.EnvConfig.action_space == "continuous":
-            assert isinstance(self.cfg.EnvConfig.npkw_actions, int)
-            self.single_action_space = gym.spaces.Box(shape=(len(cfg.EnvConfig.npkw_actions),))
-        elif self.cfg.EnvConfig.action_space == "discrete":
-            self.single_action_space = gym.spaces.Discrete(np.sum(cfg.EnvConfig.npkw_actions))
-        elif self.cfg.EnvConfig.action_space == "multidiscrete":
-            self.single_action_space = gym.spaces.MultiDiscrete(cfg.EnvConfig.npkw_actions)
-
-        self.observation_space = gym.vector.utils.batch_space(self.single_observation_space, self.num_envs)
-        self.action_space = gym.vector.utils.batch_space(self.single_action_space, self.num_envs)
-        self._nvec = torch.as_tensor(cfg.EnvConfig.npkw_actions, device=self.device)
-
-        self.max_ep_len = cfg.EnvConfig.num_days
         self.curr_ep_step = torch.zeros(self.num_envs, device=self.device)
         self.curr_doy = torch.zeros(self.num_envs, device=self.device, dtype=torch.int32)
         self.np_curr_doy = np.zeros(self.num_envs, dtype=np.int32)
+        self._curr_yield = torch.zeros(size=(self.num_envs,), device=self.device)
+        self._weather_out = None
+
+        self._configure_spaces()
 
         # Add the actions to the queue
         self.action_queue = deque()
@@ -78,30 +69,29 @@ class WofostEnv:
         self._reset_idx(torch.ones((self.num_envs,), device=self.device, dtype=torch.bool))
 
         # Normalization
-        with open(f"{Path(__file__).parent.parent}/config/state_ranges.yaml") as f:
-            self._state_ranges = TensorDict(yaml.safe_load(f), device=self.device)
-
-        self._obs_norm_ranges = torch.stack(
-            [self._state_ranges[k] for k in self.cfg.WConfig.crop_output + self.cfg.WConfig.weather_output]
-        )
+        self._setup_normalization()
 
     def reset(self, start_dates: np.ndarray) -> tuple[torch.Tensor, dict]:
         """Reset the environment."""
         assert len(start_dates) == self.num_envs, f"Number of dates must be equal to {self.num_envs}"
         self.start_dates = start_dates
         self.model.reset()
+        self.forecast_model.reset()
         self.inputdataprovider.reset(start_dates)
         self._drv = self.inputdataprovider(self.curr_doy)
         return self._get_obs(), {}
 
     def _reset_idx(self, inds: torch.Tensor) -> None:
         self.model.reset(inds)
+        self.forecast_model.reset(inds)
+
         self.start_dates = self._build_dates(
             self.num_envs, self.start_month, self.start_day, self.year_range[0], self.year_range[1]
         )
         self.curr_doy[inds] = 0.0
         self.curr_ep_step[inds] = 0.0
         self.np_curr_doy[inds.cpu().numpy()] = 0.0
+        self._curr_yield[inds] = 0.0
 
         self.inputdataprovider.reset(self.start_dates, inds)
         self._drv = self.inputdataprovider(self.curr_doy)
@@ -126,13 +116,16 @@ class WofostEnv:
         elif isinstance(self.single_action_space, gym.spaces.Box):
             action = torch.sigmoid(action)
 
+        # Save current yield
+        self._curr_yield = self.model.get_output(va=["WSO"]).squeeze(-1)
+
+        # Apply action and run model
         self.model.apply_action(
             action[:, 0] * self.fert_amount,
             action[:, 1] * self.fert_amount,
             action[:, 2] * self.fert_amount,
             action[:, 3] * self.irrig_amount,
         )
-
         self._run_model(self.action_interval)
 
         self.curr_ep_step += self.action_interval
@@ -144,31 +137,108 @@ class WofostEnv:
             self._reset_idx(reset_inds)
 
         self.obs_buf = self._get_obs()
-        self.reward_buf = self._get_reward()
+        self.reward_buf = self._get_reward(action)
 
         return self.obs_buf, self.reward_buf, term, trunc, {}
 
     def _run_model(self, num_days: int) -> None:
+        self._weather_out = torch.empty(num_days, self.num_envs, len(self.weather_output), device=self.device)
 
         for i in range(num_days):
+            # Get the daily weather
             self._drv = self.inputdataprovider(self.curr_doy)
+            self._weather_out[i] = torch.stack([getattr(self._drv, k) for k in self.weather_output], dim=-1)
             dates = self.start_dates + self.np_curr_doy
-
+            # Run the model and the forecasting model on the true data
             self.model.calc_rates(dates, self._drv)
             self.model.integrate(dates, 1.0)
+            if self.use_forecast_model:
+                self.forecast_model.calc_rates(dates, self._drv)
+                self.forecast_model.integrate(dates, 1.0)
+
             self.curr_doy = self.curr_doy + 1
             self.np_curr_doy = self.np_curr_doy + 1
 
     def _get_obs(self) -> torch.Tensor:
+        """Get the observations including the crop state, past weather, future weather,
+        and forecasting model output."""
+
+        # Get the crop output
         crop_output = self.model.get_output(va=self.crop_output)
-        weather_output = torch.stack([getattr(self._drv, k) for k in self.weather_output], dim=-1)
+
+        # Get the previous weather
+        if self._weather_out is None:
+            weather_output = torch.stack([getattr(self._drv, k) for k in self.weather_output], dim=-1)
+        else:
+            if self.past_weather is None or self.past_weather == "None":
+                weather_output = self._weather_out[-1]
+            elif self.past_weather == "avg":
+                weather_output = self._weather_out.mean(dim=0)
+            elif self.past_weather == "all":
+                weather_output = self._weather_out.reshape(self.num_envs, -1)
+
+        # Get the future weather
+        future_weather_out = None
+        if not self.weather_forecast in [None, "None"]:
+            future_weather_out = torch.empty(
+                self.weather_forecast_len, self.num_envs, len(self.weather_output), device=self.device
+            )
+            future_doy = self.curr_doy + 1
+
+            for i in range(self.weather_forecast_len):
+                drv = self.inputdataprovider(future_doy)
+                future_weather_out[i] = torch.stack([getattr(drv, k) for k in self.weather_output], dim=-1)
+                future_doy = future_doy + 1
+            future_weather_out = future_weather_out + (
+                self.weather_forecast_noise
+                * torch.normal(
+                    mean=torch.zeros_like(future_weather_out),
+                    std=torch.arange(0, 1, 1 / self.weather_forecast_len, device=self.device).view(-1, 1, 1)
+                    * torch.abs(future_weather_out),
+                )
+            )
+
+        # Get the forecasting model forecast
+        forecast_out = None
+        if self.use_forecast_model:
+            curr_state = self.forecast_model.get_state_rates()
+            future_doy = self.curr_doy + 1
+            np_curr_doy = self.np_curr_doy + 1
+            forecast_out = torch.empty(
+                size=(self.forecast_model_len, self.num_envs, len(self.forecast_model_output)), device=self.device
+            )
+            for i in range(self.forecast_model_len):
+                drv = self.inputdataprovider(future_doy)
+                dates = self.start_dates + self.np_curr_doy
+
+                self.forecast_model.calc_rates(dates, drv)
+                self.forecast_model.integrate(dates, 1.0)
+                future_doy = future_doy + 1
+                np_curr_doy = np_curr_doy + 1
+
+                forecast_out[i] = self.forecast_model.get_output(self.forecast_model_output)
+            self.forecast_model.set_state_rates(curr_state)
+
         obs = torch.cat((crop_output, weather_output), dim=1).to(torch.float32)
+        if future_weather_out is not None:
+            if self.weather_forecast == "avg":
+                future_weather_out = future_weather_out.mean(dim=0)
+            elif self.weather_forecast == "all":
+                future_weather_out = future_weather_out.reshape(self.num_envs, -1)
+            obs = torch.cat((obs, future_weather_out), dim=1).to(torch.float32)
+        if forecast_out is not None:
+            forecast_out = forecast_out.reshape(self.num_envs, -1)
+            obs = torch.cat((obs, forecast_out), dim=1).to(torch.float32)
+
         if self.cfg.EnvConfig.normalize_obs:
             return self._normalize_obs(obs)
         return obs
 
-    def _get_reward(self) -> torch.Tensor:
-        return self.model.get_output(va=["WSO"]).squeeze() / 1000
+    def _get_reward(self, action: torch.Tensor) -> torch.Tensor:
+        return (
+            (1 * (self.model.get_output(va=["WSO"]).squeeze() - self._curr_yield)).clamp(min=0.0)
+            - 2 * action[:, 0:3].sum()
+        ) / 1000
 
     def _get_dones(self) -> tuple[torch.Tensor, torch.Tensor]:
         return False, self.curr_ep_step >= self.max_ep_len
@@ -249,4 +319,84 @@ class WofostEnv:
                 action[:, 3] * self.irrig_amount,
             ],
             dim=-1,
+        )
+
+    def _configure_spaces(self) -> None:
+        """Configure the shapes of the gym spaces for the environment."""
+        crop_len = len(self.crop_output)
+        daily_weather_len = (
+            len(self.weather_output) * self.action_interval if self.past_weather == "all" else len(self.weather_output)
+        )
+        forecast_weather_len = (
+            len(self.weather_output) * self.weather_forecast_len
+            if self.weather_forecast == "all"
+            else (len(self.weather_output) if self.weather_forecast == "avg" else 0)
+        )
+        self.single_observation_space = gym.spaces.Box(
+            low=-float("inf"),
+            high=float("inf"),
+            shape=((crop_len + daily_weather_len + forecast_weather_len),),
+        )
+
+        # Configure the action space for RL learning
+        if self.cfg.EnvConfig.action_space == "continuous":
+            assert isinstance(self.cfg.EnvConfig.npkw_actions, int)
+            self.single_action_space = gym.spaces.Box(shape=(len(self.cfg.EnvConfig.npkw_actions),))
+        elif self.cfg.EnvConfig.action_space == "discrete":
+            self.single_action_space = gym.spaces.Discrete(np.sum(self.cfg.EnvConfig.npkw_actions))
+        elif self.cfg.EnvConfig.action_space == "multidiscrete":
+            self.single_action_space = gym.spaces.MultiDiscrete(self.cfg.EnvConfig.npkw_actions)
+
+        self.observation_space = gym.vector.utils.batch_space(self.single_observation_space, self.num_envs)
+        self.action_space = gym.vector.utils.batch_space(self.single_action_space, self.num_envs)
+        self._nvec = torch.as_tensor(self.cfg.EnvConfig.npkw_actions, device=self.device)
+
+    def _setup_normalization(self) -> None:
+        with open(f"{Path(__file__).parent.parent}/config/state_ranges.yaml") as f:
+            self._state_ranges = TensorDict(yaml.safe_load(f), device=self.device)
+
+        self._obs_norm_ranges = torch.stack(
+            [
+                self._state_ranges[k]
+                for k in self.cfg.WConfig.crop_output
+                + (
+                    list(self.cfg.WConfig.weather_output) * self.action_interval
+                    if self.past_weather == "all"
+                    else self.cfg.WConfig.weather_output
+                )
+                + (
+                    list(self.cfg.WConfig.weather_output) * self.weather_forecast_len
+                    if self.weather_forecast == "all"
+                    else (self.cfg.WConfig.weather_output if self.weather_forecast == "avg" else [])
+                )
+                + (list(self.cfg.FConfig.output_vars) * self.forecast_model_len if self.use_forecast_model else [])
+            ]
+        )
+
+    def _setup_model(self) -> None:
+        """Set up the main model to run"""
+
+        model_constr = get_models(f"{os.getcwd()}/wf_engine/wf_engine/models")[self.cfg.MConfig.model]
+        self.params = param_loader(self.cfg.MConfig)  # TODO: here is where we can batch the params and domain randomize
+        self.kiosk = VariableKiosk()
+        self.model = model_constr(
+            None,
+            self.kiosk,
+            self.params,
+            self.device,
+            num_models=self.num_envs,
+        )
+
+    def _setup_forecast_model(self) -> None:
+        """Setup the forecast model to run"""
+
+        model_constr = get_models(f"{os.getcwd()}/wf_engine/wf_engine/models")[self.cfg.FConfig.model]
+        self.forecast_params = param_loader(
+            self.cfg.FConfig
+        )  # TODO: here is where we can batch the params and domain randomize
+        self.forecast_model = model_constr(
+            self.kiosk,
+            self.forecast_params,
+            self.device,
+            num_models=self.num_envs,
         )

@@ -80,9 +80,7 @@ def plot_rewards(all_episode_rewards, show: bool = True):
     """
     from plotly.subplots import make_subplots
 
-    print(all_episode_rewards)
     totals = [rewards.sum() if len(rewards) else 0.0 for rewards in all_episode_rewards]
-    print(totals)
     fig = make_subplots(
         rows=1,
         cols=3,
@@ -94,8 +92,6 @@ def plot_rewards(all_episode_rewards, show: bool = True):
     )
 
     for i, rewards in enumerate(all_episode_rewards):
-        print(rewards.shape)
-
         steps = np.arange(len(rewards))
         fig.add_trace(
             go.Scatter(x=steps, y=rewards.mean(axis=1), mode="lines", name=f"episode {i}", legendgroup=f"ep{i}"),
@@ -165,7 +161,7 @@ def plot_actions(all_episode_actions, show: bool = True):
     per_step_avg = np.nanmean(padded, axis=0)
 
     # Per-episode average applied (mean over time steps within each episode)
-    per_episode_avg = np.array([a.mean(axis=(0, 1)) if len(a) else np.zeros(4) for a in all_episode_actions])
+    per_episode_avg = np.array([a.mean(axis=1).sum(axis=0) if len(a) else np.zeros(4) for a in all_episode_actions])
 
     fig = make_subplots(
         rows=1,

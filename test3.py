@@ -18,14 +18,14 @@ def main():
     st = time.perf_counter()
 
     while True:
-        action = torch.Tensor(env.action_space.sample()).to(env.device)
+        action = torch.zeros(env.action_space.sample().shape, device=env.device)
         obs, rew, term, trunc, info = env.step(action)
-        data.append(obs[0, -1].item())
+        data.append(obs[0, 3].item())
         if (term | trunc).any():
             break
     print(f"{time.perf_counter() - st}")
 
-    fig2 = px.line(x=np.arange(config.EnvConfig.num_days + 1), y=data, title="Express Plot from NumPy arrays")
+    fig2 = px.line(x=np.arange(len(data)), y=data, title="Express Plot from NumPy arrays")
     fig2.show()
 
 

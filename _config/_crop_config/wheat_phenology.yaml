@@ -1,0 +1,96 @@
+ModelParameters:
+  EcoTypes:
+    wheat_pheno: &wheat
+      #
+      # EMERGENCE
+      #
+      TBASEM:
+        - 0.0
+        - Lower threshold temperature for emergence
+        - ['C']
+      TEFFMX:
+        - 30.0
+        - maximum effective temperature for emergence
+        - ['C']
+      TSUMEM:
+        - 120
+        - temperature sum from sowing to emergence
+        - ['C.d']
+      DTBEM:
+        - 5
+        - Number of days above TBASEM required for germination
+        - ['days']
+      #
+      # PHENOLOGICAL DEVELOPMENT
+      #
+      IDSL:
+        - 1
+        - indicates whether pre-anthesis development depends on temperature (=0),
+          plus daylength (=1) , plus vernalization (=2)
+        - ['NA']
+      DLO:
+        - 14.0
+        - optimum daylength for development
+        - ['hr']
+      DLC:
+        - 8.0
+        - critical daylength (lower threshold)
+        - ['hr']
+      TSUM1:
+        - 1000
+        - temperature sum from emergence to anthesis
+        - ['C.d']
+      TSUM2:
+        - 950
+        - temperature sum from anthesis to maturity
+        - ['C.d']
+      TSUM3:
+        - 700
+        - temperature sum from maturity to death
+        - ['C.d']
+      DTSMTB:
+        - [0.0, 0.0, 30.0, 30.0, 45.0, 30.0]
+        - daily increase in temperature sum as function of daily average temperature
+        - ['C', 'C']
+      DVSI:
+        - 0.0
+        - Initial development stage
+        - ['-']
+      DVSM:
+        - 2.0
+        - Development stage of maturity
+        - ['-']
+      DVSEND:
+        - 3.0
+        - development stage at harvest (= 2.0 at maturity)
+        - ['-']
+      #
+      # VERNALIZATION
+      #
+      VERNBASE:
+        - 14.0
+        - Base vernalization requirement
+        - ['d']
+      VERNSAT:
+        - 70.0
+        - Saturated vernalization requirement
+        - ['d']
+      VERNDVS:
+        - 0.30
+        - Critical DVS for vernalization to switch off
+        - ['-']
+      VERNRTB:
+        - [-8.0, 0.0, -4.0, 0.0, 3.0, 1.0, 10.0, 1.0, 17.0, 0.0, 20.0, 0.0]
+        - Temperature response function for vernalization
+        - ['C', '-']
+
+
+
+
+
+ 
+  Sets:
+    "1":
+      <<: *wheat
+    "Winter_Wheat_101":
+      <<: *wheat

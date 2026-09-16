@@ -122,12 +122,12 @@ class Model:
         elif isinstance(va, list):
             self.set_extra_states(va[0])
 
-            if len(va[1]) != len(self.states._find_valid_variables()) + len(self.rates._find_valid_variables()):
+            if len(va[1:]) != len(self.states._find_valid_variables()) + len(self.rates._find_valid_variables()):
                 raise ValueError("Length of vars does not match states and rates")
             for i, s in enumerate(self.states._find_valid_variables()):
-                setattr(self.states, s, va[1][i])
+                setattr(self.states, s, va[1 + i])
             for j, r in enumerate(self.rates._find_valid_variables()):
-                setattr(self.rates, r, va[1][j + len(self.states._find_valid_variables())])
+                setattr(self.rates, r, va[1 + j + len(self.states._find_valid_variables())])
 
     def get_state_rates_names(self) -> list:
         """Get names of states and rates"""
