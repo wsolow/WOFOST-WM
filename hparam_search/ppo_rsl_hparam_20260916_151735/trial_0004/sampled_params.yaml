@@ -1,0 +1,18 @@
+params:
+  activation: elu
+  clip_param: 0.16989228215230615
+  desired_kl: 0.018592477329171166
+  entropy_coef: 0.01692079572355696
+  gamma: 0.9690051715591443
+  hidden_dims: '64_64'
+  init_noise_std: 0.5794189146836145
+  lam: 0.9640729523662914
+  learning_rate: 0.002522888272902661
+  max_grad_norm: 1.156856444581796
+  num_learning_epochs: 2
+  num_mini_batches: 256
+  num_steps_per_env: 48
+  schedule: adaptive
+  use_clipped_value_loss: false
+  value_loss_coef: 0.4887966449061988
+trial: 4

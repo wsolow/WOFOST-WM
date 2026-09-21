@@ -135,7 +135,8 @@ class NPK_Stress_TensorBatch(BatchTensorModel):
             0.001,
         )
 
-        r.NPKI = torch.min(torch.min(r.NNI, r.PNI), r.KNI)
+        # r.NPKI = torch.min(torch.min(r.NNI, r.PNI), r.KNI)
+        r.NPKI = r.NNI.clone()
 
         r.RFNPK = torch.clamp(
             1.0 - (p.NLUE_NPK * (1.0001 - r.NPKI) ** 2),

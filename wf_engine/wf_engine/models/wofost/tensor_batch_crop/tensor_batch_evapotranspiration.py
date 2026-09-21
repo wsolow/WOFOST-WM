@@ -91,7 +91,7 @@ class EvapotranspirationCO2_TensorBatch(BatchTensorModel):
         self.rates = self.RateVariables(
             num_models=self.num_models,
             kiosk=self.kiosk,
-            publish=["TRA", "EVWMX", "EVSMX", "RFTRA", "RFOS"],
+            publish=["TRA", "EVWMX", "EVSMX", "RFTRA", "RFOS", "RFWS"],
             device=self.device,
         )
 
@@ -122,9 +122,8 @@ class EvapotranspirationCO2_TensorBatch(BatchTensorModel):
         r.TRAMX = ET0_CROP * (1.0 - EKL) * RF_TRAMX_CO2
 
         SWDEP = SWEAF(ET0_CROP, p.DEPNR)
-
         SMCR = (1.0 - SWDEP) * (p.SMFCF - p.SMW) + p.SMW
-
+        print(SMCR - p.SMW)
         r.RFWS = torch.clamp((SM - p.SMW) / (SMCR - p.SMW).clamp(min=EPS), 0.0, 1.0)
 
         RFOSMX = torch.clamp((p.SM0 - SM) / p.CRAIRC.clamp(min=EPS), 0.0, 1.0)

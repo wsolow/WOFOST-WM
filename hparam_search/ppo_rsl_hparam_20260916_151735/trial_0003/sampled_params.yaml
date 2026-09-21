@@ -1,0 +1,18 @@
+params:
+  activation: tanh
+  clip_param: 0.37256054527593985
+  desired_kl: 0.014921522528354148
+  entropy_coef: 0.00311487385293367
+  gamma: 0.9507752408994812
+  hidden_dims: '256_128_64'
+  init_noise_std: 0.5678010284457872
+  lam: 0.9765930744113147
+  learning_rate: 0.00011798024128079838
+  max_grad_norm: 1.994913415857813
+  num_learning_epochs: 4
+  num_mini_batches: 32
+  num_steps_per_env: 128
+  schedule: fixed
+  use_clipped_value_loss: true
+  value_loss_coef: 0.5515958896043249
+trial: 3

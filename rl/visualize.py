@@ -80,7 +80,7 @@ def plot_rewards(all_episode_rewards, show: bool = True):
     """
     from plotly.subplots import make_subplots
 
-    totals = [rewards.sum() if len(rewards) else 0.0 for rewards in all_episode_rewards]
+    totals = [rewards.sum(axis=0).mean(axis=-1) if len(rewards) else 0.0 for rewards in all_episode_rewards]
     fig = make_subplots(
         rows=1,
         cols=3,
@@ -134,7 +134,7 @@ def plot_rewards(all_episode_rewards, show: bool = True):
         fig.show()  # opens an interactive window (browser tab, or inline in notebooks)
 
     for i, t in enumerate(totals):
-        print(f"Episode {i}: total reward = {t:.4f}, length = {len(all_episode_rewards[i])}")
+        print(f"Episode {i}: total reward = {float(t.sum()):.2f}, length = {len(all_episode_rewards[i])}")
 
 
 def plot_actions(all_episode_actions, show: bool = True):
@@ -202,6 +202,56 @@ def plot_actions(all_episode_actions, show: bool = True):
 
     if show:
         fig.show()
+
+
+def plot_observations(all_episode_observations, labels, show: bool = True, n_cols: int = 2):
+    """
+    Plot WSO observations, one subplot per observation variable.
+    """
+    n_episodes = len(all_episode_observations)
+    max_len = max((a.shape[0] for a in all_episode_observations), default=0)
+    max_obs = max((a.shape[-1] for a in all_episode_observations), default=0)
+
+    padded = np.full((n_episodes, max_len, max_obs), np.nan)
+    for i, a in enumerate(all_episode_observations):
+        padded[i, : a.shape[0], :] = a.mean(axis=1)
+    per_step_avg = np.nanmean(padded, axis=0)  # shape: (max_len, max_obs)
+
+    n_plots = len(labels)
+    n_cols = max(1, min(n_cols, n_plots))
+    n_rows = math.ceil(n_plots / n_cols)
+
+    fig = make_subplots(
+        rows=n_rows,
+        cols=n_cols,
+        subplot_titles=list(labels),
+        shared_xaxes=False,
+    )
+
+    steps = np.arange(max_len)
+    for j, label in enumerate(labels):
+        row, col = divmod(j, n_cols)
+        row, col = row + 1, col + 1  # plotly subplots are 1-indexed
+
+        fig.add_trace(
+            go.Scatter(x=steps, y=per_step_avg[:, j], mode="lines", name=label),
+            row=row,
+            col=col,
+        )
+        fig.update_xaxes(title_text="Step", row=row, col=col)
+        fig.update_yaxes(title_text="Avg value", row=row, col=col)
+
+    fig.update_layout(
+        title="Average observations across all episodes",
+        template="plotly_white",
+        showlegend=False,  # each subplot is already titled with its label
+        height=300 * n_rows,
+    )
+
+    if show:
+        fig.show()
+
+    return fig
 
 
 def plot_tensorboard_logs(

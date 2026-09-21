@@ -49,7 +49,7 @@ class NetherlandsReactiveNitrogen:
     def __call__(self, obs: torch.Tensor) -> torch.Tensor:
 
         obs = self.env.unwrapped._unnormalize_obs(obs["policy"])
-        mask = obs[:, self.navail_idx] < 5
+        mask = obs[:, self.navail_idx] < 0
 
         if self.action_space == "discrete":
             actions = torch.zeros((self.num_envs,), device=self.device)

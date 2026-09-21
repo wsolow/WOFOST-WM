@@ -1,0 +1,18 @@
+params:
+  activation: relu
+  clip_param: 0.2737637441836467
+  desired_kl: 0.01345598348212829
+  entropy_coef: 0.09140930934957842
+  gamma: 0.9730098529929392
+  hidden_dims: '256_256_128'
+  init_noise_std: 0.16517190246716085
+  lam: 0.9223909662669834
+  learning_rate: 0.0004043529882144363
+  max_grad_norm: 1.789114582277019
+  num_learning_epochs: 3
+  num_mini_batches: 64
+  num_steps_per_env: 128
+  schedule: adaptive
+  use_clipped_value_loss: true
+  value_loss_coef: 1.2011994719019499
+trial: 14

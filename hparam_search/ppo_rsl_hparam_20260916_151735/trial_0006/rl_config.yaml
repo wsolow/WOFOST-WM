@@ -1,0 +1,49 @@
+train_cfg:
+  algorithm:
+    class_name: PPO
+    clip_param: 0.17030862583642617
+    desired_kl: 0.008825454282494349
+    entropy_coef: 0.0029316588289953127
+    gamma: 0.9965017997136932
+    lam: 0.9805334626569451
+    learning_rate: 1.1011708819986467e-05
+    max_grad_norm: 1.8396520645559216
+    num_learning_epochs: 7
+    num_mini_batches: 256
+    schedule: adaptive
+    use_clipped_value_loss: true
+    value_loss_coef: 1.3727408656560907
+  empirical_normalization: null
+  init_member_classes: {}
+  num_steps_per_env: 128
+  obs_groups:
+    critic:
+    - policy
+    policy:
+    - policy
+  policy:
+    action_type: multi_discrete
+    activation: tanh
+    actor_hidden_dims:
+    - 256
+    - 128
+    - 64
+    class_name: ActorCritic
+    critic_hidden_dims:
+    - 256
+    - 128
+    - 64
+    init_noise_std: 0.14089713002097615
+  runner:
+    checkpoint: -1
+    experiment_name: trial_0006
+    load_run: -1
+    log_interval: 1
+    max_iterations: 40
+    record_interval: -1
+    resume: false
+    resume_path: null
+    run_name: trial_0006
+  runner_class_name: OnPolicyRunner
+  save_interval: 50
+  seed: 7

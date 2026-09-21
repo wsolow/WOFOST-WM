@@ -208,6 +208,7 @@ class WaterbalanceFD_TensorBatch(BatchTensorModel):
             (1.0 - p.NOTINF) * drv.RAIN,
             (1.0 - p.NOTINF * self.NINFTB(drv.RAIN)) * drv.RAIN,
         )
+
         RINPRE = RINPRE + r.RIRR + s.SS
         RINPRE[s.SS > 0.1] = (torch.min(p.SOPE, RINPRE + r.RIRR - r.EVW))[s.SS > 0.1]
 

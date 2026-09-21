@@ -51,6 +51,9 @@ class WofostEnv:
         self.use_forecast_model = cfg.EnvConfig.use_forecast_model
         self.forecast_model_len = cfg.EnvConfig.forecast_model_len
         self.forecast_model_output = cfg.FConfig.output_vars
+        self.reward_model = cfg.EnvConfig.reward_model
+
+        self._get_baseline_yield()
 
         self.curr_ep_step = torch.zeros(self.num_envs, device=self.device)
         self.curr_doy = torch.zeros(self.num_envs, device=self.device, dtype=torch.int32)
@@ -115,7 +118,6 @@ class WofostEnv:
             action = self._decode_discrete_action(action, self._nvec)
         elif isinstance(self.single_action_space, gym.spaces.Box):
             action = torch.sigmoid(action)
-
         # Save current yield
         self._curr_yield = self.model.get_output(va=["WSO"]).squeeze(-1)
 
@@ -235,10 +237,22 @@ class WofostEnv:
         return obs
 
     def _get_reward(self, action: torch.Tensor) -> torch.Tensor:
-        return (
-            (1 * (self.model.get_output(va=["WSO"]).squeeze() - self._curr_yield)).clamp(min=0.0)
-            - 1 * action[:, 0:3].sum(dim=1)
-        ) / 1000
+
+        if self.reward_model == "unlimited":
+            return (self.model.get_output(va=["WSO"]).squeeze() - self._curr_yield).clamp(min=0.0) / 1000
+        if self.reward_model == "diff":
+            return (
+                (self.model.get_output(va=["WSO"]).squeeze() - self._curr_yield).clamp(min=0.0) - self._drv.WSODIFF
+            ) / 1000
+        if self.reward_model == "diffcost":
+            return (
+                (
+                    (1 * (self.model.get_output(va=["WSO"]).squeeze() - self._curr_yield)).clamp(min=0.0)
+                    - self._drv.WSODIFF
+                )
+                - 100 * action[:, 0:3].sum(dim=1)
+            ) / 100
+        return torch.zeros((self.num_envs,), device=self.device)
 
     def _get_dones(self) -> tuple[torch.Tensor, torch.Tensor]:
         return False, self.curr_ep_step >= self.max_ep_len
@@ -400,3 +414,42 @@ class WofostEnv:
             self.device,
             num_models=self.num_envs,
         )
+
+    def _get_baseline_yield(self) -> None:
+        """Compute the baseline yield (WSO) for use in the reward function during learning."""
+
+        # Build all the dates
+        step = 1 if self.year_range[1] >= self.year_range[0] else -1
+        years = np.arange(self.year_range[0], self.year_range[1] + step, step)
+        chosen_years = np.tile(years, int(np.ceil(self.num_envs / len(years))))[: self.num_envs]
+
+        date_strs = [f"{y:04d}-{self.start_month:02d}-{self.start_day:02d}" for y in chosen_years]
+        start_dates = np.array(date_strs, dtype="datetime64[D]")
+
+        curr_doy = torch.zeros(self.num_envs, device=self.device, dtype=torch.int32)
+        np_curr_doy = np.zeros(self.num_envs, dtype=np.int32)
+
+        # Reset Model
+        inds = torch.ones(size=(self.num_envs,), device=self.device, dtype=torch.bool)
+        self.model.reset(inds)
+        self.inputdataprovider.reset(start_dates, inds)
+        wso = torch.zeros(size=self.inputdataprovider.store.batch_size, device=self.device)
+
+        # Generate all necessary WSO data and save to inputdataprovider
+        for i in range(self.max_ep_len):
+            # Get the daily weather
+            drv = self.inputdataprovider(curr_doy)
+            dates = start_dates + np_curr_doy
+            # Run the model and the forecasting model on the true data
+            self.model.calc_rates(dates, drv)
+            self.model.integrate(dates, 1.0)
+            wso_inds = (self.inputdataprovider._start_inds + curr_doy)[: len(years)]
+            wso[wso_inds] = self.model.get_output(va=["WSO"])[: len(years)].squeeze()
+
+            curr_doy = curr_doy + 1
+            np_curr_doy = np_curr_doy + 1
+        wso_diff = torch.diff(wso, prepend=torch.tensor([0], device=self.device), dim=0).clamp(min=0.0)
+        self.inputdataprovider.store["WSO"] = wso
+        self.inputdataprovider.store["WSODIFF"] = wso_diff
+
+        self.model.reset(inds)

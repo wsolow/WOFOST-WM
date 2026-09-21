@@ -1,0 +1,29 @@
+{
+  "num_steps_per_env": 128,
+  "algorithm": {
+    "learning_rate": 0.0017558886158773755,
+    "clip_param": 0.18413319761932156,
+    "entropy_coef": 0.014358772473434613,
+    "gamma": 0.9550580743223044,
+    "lam": 0.885099769973422,
+    "desired_kl": 0.034968459942994266,
+    "max_grad_norm": 0.657866881909991,
+    "value_loss_coef": 0.7536068425261103,
+    "num_learning_epochs": 3,
+    "num_mini_batches": 64,
+    "schedule": "adaptive",
+    "use_clipped_value_loss": true
+  },
+  "policy": {
+    "actor_hidden_dims": [
+      128,
+      64
+    ],
+    "critic_hidden_dims": [
+      128,
+      64
+    ],
+    "activation": "relu",
+    "init_noise_std": 0.8867063768571798
+  }
+}

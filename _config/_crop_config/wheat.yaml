@@ -11,27 +11,27 @@ ModelParameters:
            1.00, 0.10,
            5.00, 0.40]
       RNSOILMAX:
-        - 20
+        - 10
         - max rate of surface N to subsoil absorption
         - [kg ha-1 d-1]
       RPSOILMAX:
-        - 20
+        - 10
         - max rate of surface P to subsoil absorption
         - [kg ha-1 d-1]
       RKSOILMAX:
-        - 20
+        - 10
         - max rate of surface K to subsoil absorption
         - [kg ha-1 d-1]
       RNABSORPTION:
-        - .9
+        - .5
         - relative rate of surface N to subsoil
         - ['-']
       RPABSORPTION:
-        - .9
+        - .5
         - relative rate of surface P to subsoil
         - ['-']
       RKABSORPTION:
-        - .9
+        - .5
         - relative rate of surface K to subsoil
         - ['-']
       BG_N_SUPPLY:
@@ -47,27 +47,27 @@ ModelParameters:
         - background supply of K through atmospheric deposition
         - ['kg ha-1 d-1']
       NAVAILI:
-        - 0.0
+        - 10.0
         - initial N available in the N pool     
         - ['kg ha-1']
       PAVAILI:
-        - 0.0
+        - 10.0
         - initial P available in the P pool     
         - ['kg ha-1']
       KAVAILI:
-        - 0.0
+        - 10.0
         - initial K available in the K pool     
         - ['kg ha-1']
       NMAX:
-        - 50.
+        - 20.
         - maximum N available in the N pool
         - ['kg ha-1']
       PMAX:
-        - 50.
+        - 20.
         - maximum P available in the P pool
         - ['kg ha-1']
       KMAX:
-        - 50.
+        - 20.
         - maximum K available in the K pool
         - ['kg ha-1']
       NSOILBASE:
@@ -98,15 +98,15 @@ ModelParameters:
        # WATER BALANCE
        # 
       SMFCF:
-        - 0.460 
+        - 0.40 
         - soil moisture content at field capacity
         - ['cm3/cm3']
       SM0:
-        - 0.570 
+        - 0.50 
         - soil moisture content at saturation
         - ['cm3/cm3']  
       SMW:
-        - 0.300 
+        - 0.35 
         - soil moisture content at wilting point
         - ['cm3/cm3']
       CRAIRC:
@@ -142,11 +142,11 @@ ModelParameters:
         - initial amount of water in total soil profile
         - ['cm']
       NOTINF:
-        - 0.0
+        - 1.0
         - maximum fraction of rain not-infiltrating into the soil
         - ['-']
       SMLIM:     
-        - 0.33
+        - 0.37
         - initial maximum moisture content in initial root zone
         - ['-']
        #
@@ -468,17 +468,17 @@ ModelParameters:
       # IMPACT OF N/P/K STRESS ON PROCESSES
       #
       NTHRESH:
-        - 10.00
+        - 100.00
         - surface N amount above which root and leaf death occur and storage organ
           partioning changes
         - ['-']
       PTHRESH:
-        - 10.00
+        - 100.00
         - surface K amount above which root and leaf death occur and storage organ
           partioning changes
         - ['-']
       KTHRESH:
-        - 10.00
+        - 100.00
         - surface P amount above which root and leaf death occur and storage organ
           partioning changes
         - ['-']

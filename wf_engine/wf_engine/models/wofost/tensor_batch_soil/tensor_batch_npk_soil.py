@@ -127,7 +127,7 @@ class NPK_Soil_TensorBatch(BatchTensorModel):
         self.states = self.StateVariables(
             num_models=self.num_models,
             kiosk=self.kiosk,
-            publish=["SURFACE_N", "SURFACE_P", "SURFACE_K", "NAVAIL", "PAVAIL", "KAVAIL"],
+            publish=["SURFACE_N", "SURFACE_P", "SURFACE_K", "NAVAIL", "PAVAIL", "KAVAIL", "TOTN", "TOTP", "TOTK"],
             NSOIL=p.NSOILBASE,
             PSOIL=p.PSOILBASE,
             KSOIL=p.KSOILBASE,
@@ -146,7 +146,9 @@ class NPK_Soil_TensorBatch(BatchTensorModel):
             device=self.device,
         )
 
-        self.rates = self.RateVariables(num_models=self.num_models, kiosk=self.kiosk, publish=[], device=self.device)
+        self.rates = self.RateVariables(
+            num_models=self.num_models, kiosk=self.kiosk, publish=["RNAVAIL", "FERT_N_SUPPLY"], device=self.device
+        )
 
     def calc_rates(self, day: date, drv: DFTensorWeatherDataContainer) -> None:
         """Compute Rates for model"""
@@ -168,9 +170,9 @@ class NPK_Soil_TensorBatch(BatchTensorModel):
         r.RPSUBSOIL = torch.min(p.RPSOILMAX, s.SURFACE_P * p.RPABSORPTION)
         r.RKSUBSOIL = torch.min(p.RKSOILMAX, s.SURFACE_K * p.RKABSORPTION)
 
-        r.RNSOIL = -torch.clamp(torch.min(p.NSOILBASE_FR * self.NSOILI, s.NSOIL), min=0.0)
-        r.RPSOIL = -torch.clamp(torch.min(p.PSOILBASE_FR * self.PSOILI, s.PSOIL), min=0.0)
-        r.RKSOIL = -torch.clamp(torch.min(p.KSOILBASE_FR * self.KSOILI, s.KSOIL), min=0.0)
+        r.RNSOIL = torch.clamp(torch.min(p.NSOILBASE_FR * self.NSOILI, s.NSOIL), min=0.0)
+        r.RPSOIL = torch.clamp(torch.min(p.PSOILBASE_FR * self.PSOILI, s.PSOIL), min=0.0)
+        r.RKSOIL = torch.clamp(torch.min(p.KSOILBASE_FR * self.KSOILI, s.KSOIL), min=0.0)
 
         r.RNAVAIL = r.RNSUBSOIL + p.BG_N_SUPPLY - k.RNUPTAKE - r.RNSOIL
         r.RPAVAIL = r.RPSUBSOIL + p.BG_P_SUPPLY - k.RPUPTAKE - r.RPSOIL
@@ -184,9 +186,9 @@ class NPK_Soil_TensorBatch(BatchTensorModel):
         s = self.states
         p = self.params
 
-        s.SURFACE_N = s.SURFACE_N + (r.FERT_N_SUPPLY - r.RNSUBSOIL - r.RRUNOFF_N)
-        s.SURFACE_P = s.SURFACE_P + (r.FERT_P_SUPPLY - r.RPSUBSOIL - r.RRUNOFF_P)
-        s.SURFACE_K = s.SURFACE_K + (r.FERT_K_SUPPLY - r.RKSUBSOIL - r.RRUNOFF_K)
+        s.SURFACE_N = (s.SURFACE_N + (r.FERT_N_SUPPLY - r.RNSUBSOIL - r.RRUNOFF_N)).clamp(max=100)
+        s.SURFACE_P = (s.SURFACE_P + (r.FERT_P_SUPPLY - r.RPSUBSOIL - r.RRUNOFF_P)).clamp(max=100)
+        s.SURFACE_K = (s.SURFACE_K + (r.FERT_K_SUPPLY - r.RKSUBSOIL - r.RRUNOFF_K)).clamp(max=100)
 
         s.TOTN_RUNOFF = s.TOTN_RUNOFF + r.RRUNOFF_N
         s.TOTP_RUNOFF = s.TOTP_RUNOFF + r.RRUNOFF_P
@@ -195,7 +197,6 @@ class NPK_Soil_TensorBatch(BatchTensorModel):
         s.NSOIL = s.NSOIL + r.RNSOIL * delt
         s.PSOIL = s.PSOIL + r.RPSOIL * delt
         s.KSOIL = s.KSOIL + r.RKSOIL * delt
-
         s.NAVAIL = s.NAVAIL + r.RNAVAIL * delt
         s.PAVAIL = s.PAVAIL + r.RPAVAIL * delt
         s.KAVAIL = s.KAVAIL + r.RKAVAIL * delt
@@ -237,6 +238,10 @@ class NPK_Soil_TensorBatch(BatchTensorModel):
         self.NSOILI[inds] = p.NSOILBASE[inds]
         self.PSOILI[inds] = p.PSOILBASE[inds]
         self.KSOILI[inds] = p.KSOILBASE[inds]
+
+        self._FERT_N_SUPPLY[inds] = 0.0
+        self._FERT_P_SUPPLY[inds] = 0.0
+        self._FERT_K_SUPPLY[inds] = 0.0
 
         s.SURFACE_N[inds] = 0.0
         s.SURFACE_P[inds] = 0.0
