@@ -1,20 +1,25 @@
+import argparse
+import dataclasses
 import os
+import types
+import typing
 from collections.abc import Callable
+from dataclasses import dataclass, field
+from typing import Union, get_args, get_origin
 
 import numpy as np
 import torch
 import yaml
-from omegaconf import OmegaConf
+from omegaconf import DictConfig, OmegaConf
 from rsl_rl.env.vec_env import VecEnv
 from rsl_rl.runners.on_policy_runner import OnPolicyRunner
 
 from wf_gym import create_wf_env
 
 
-def build_env(env_config: str, log_dir: str):
-    env_config = OmegaConf.load(env_config)
-
-    return create_wf_env("wf-v0", env_config, log_dir, wrap="rsl_rl")
+def build_env(env_config: str, args: argparse.Namespace, log_dir: str):
+    cfg = OmegaConf.merge(OmegaConf.structured(Config), OmegaConf.load(env_config))
+    return create_wf_env("wf-v0", cfg, log_dir, wrap="rsl_rl")
 
 
 def load_rl_config(rsl_config_path: str) -> dict:
@@ -78,3 +83,103 @@ def run_episode(env: VecEnv, policy, device: str, max_steps: int = 1000):
         actions.append(env.unwrapped.true_action(action).cpu().numpy())
         observations.append(env.unwrapped._unnormalize_obs(obs["policy"]).cpu().numpy())
     return np.stack(rewards), len(rewards), np.stack(actions), np.stack(observations)
+
+
+@dataclass
+class MCfg:
+    log_dir: str | None = None
+    config_fpath: str = "_config/_crop_config/wheat.yaml"
+    model: str = "WOFOST_TensorBatch"
+    model_parameters: str = "Winter_Wheat_101"
+
+
+@dataclass
+class FCfg:
+    log_dir: str | None = None
+    config_fpath: str = "_config/_crop_config/wheat_waterbalance.yaml"
+    model: str = "Forecast_WaterbalanceFD_TensorBatch"
+    model_parameters: str = "Winter_Wheat_101"
+    input_vars: list[str] = field(default_factory=lambda: ["TRA", "EVWMX", "EVSMX", "RD"])
+    output_vars: list[str] = field(default_factory=lambda: ["SM"])
+
+
+@dataclass
+class WCfg:
+    latitude: float = 52.0  # 43.5
+    longitude: float = 5.0  # -113.5
+    weather_input: list[str] = field(
+        default_factory=lambda: ["TEMP", "TMIN", "RAIN", "IRRAD", "DAYL", "LAT", "ET0", "E0", "ES0"]
+    )
+    crop_output: list[str] = field(default_factory=lambda: ["WSO", "NAVAIL", "TOTN", "SM", "TOTIRRIG", "DVS"])
+    weather_output: list[str] = field(default_factory=lambda: ["TEMP", "RAIN", "IRRAD"])
+    start_day: int = 1
+    start_month: int = 1
+    year_range: list[int] = field(default_factory=lambda: [1984, 2010])
+
+
+@dataclass
+class EnvCfg:
+    num_envs: int = 1024
+    seed: int = 0
+    device: str = "cuda"
+    num_days: int = 250
+    action_space: str = "discrete"
+    npkw_actions: list[int] = field(default_factory=lambda: [5, 0, 0, 5])
+    fert_amount: float = 20  # kg/ha
+    irrig_amount: float = 1  # cm/ha
+    action_interval: int = 1
+    lag_time: int = 0
+    normalize_obs: bool = True
+    past_weather: str = "avg"  # all, avg, None
+    future_weather: str = "None"  # all, avg, None
+    future_weather_len: int = 7
+    future_weather_noise: float = 0.0
+    use_forecast_model: bool = True
+    forecast_model_len: int = 7
+    reward_model: str = "diffcost"
+
+
+@dataclass
+class Config:
+    MConfig: MCfg = field(default_factory=MCfg)
+    FConfig: FCfg = field(default_factory=FCfg)
+    WConfig: WCfg = field(default_factory=WCfg)
+    EnvConfig: EnvCfg = field(default_factory=EnvCfg)
+
+
+# ---------- 1) add argparse arguments ----------
+def _unwrap_optional(t):
+    if get_origin(t) in (Union, types.UnionType):
+        non_none = [a for a in get_args(t) if a is not type(None)]
+        if len(non_none) == 1:
+            return non_none[0]
+    return t
+
+
+def add_env_config_args(parser: argparse.ArgumentParser, cls=Config, prefix: str = "") -> None:
+    """One --Section.field flag per field. Unpassed flags are left out of the namespace."""
+    hints = typing.get_type_hints(cls)
+    for f in dataclasses.fields(cls):
+        t = _unwrap_optional(hints[f.name])
+        name = f"{prefix}{f.name}"
+
+        if dataclasses.is_dataclass(t):
+            add_env_config_args(parser, t, prefix=f"{name}.")
+            continue
+
+        common = dict(dest=name, default=argparse.SUPPRESS)
+        if t is bool:
+            parser.add_argument(f"--{name}", action=argparse.BooleanOptionalAction, **common)
+        elif get_origin(t) in (list, tuple):
+            elem = get_args(t)[0] if get_args(t) else str
+            parser.add_argument(f"--{name}", nargs="*", type=elem, **common)
+        else:
+            parser.add_argument(f"--{name}", type=t, **common)
+
+
+def update_config_from_args(cfg: DictConfig, args: argparse.Namespace) -> DictConfig:
+    for key, value in vars(args).items():
+        if key == "config":
+            continue
+        OmegaConf.update(cfg, key, value)
+    return cfg

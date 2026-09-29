@@ -1,0 +1,102 @@
+ModelParameters:
+  EcoTypes:
+    wheat: &wheat
+       #
+       # NPK SOIL DYNAMICS
+       # 
+      RNPKRUNOFF:
+        - [0.00, 0.00,
+           0.01, 0.00,
+           0.50, 0.05,
+           1.00, 0.10,
+           5.00, 0.40]
+      RNSOILMAX:
+        - 10
+        - max rate of surface N to subsoil absorption
+        - [kg ha-1 d-1]
+      RPSOILMAX:
+        - 10
+        - max rate of surface P to subsoil absorption
+        - [kg ha-1 d-1]
+      RKSOILMAX:
+        - 10
+        - max rate of surface K to subsoil absorption
+        - [kg ha-1 d-1]
+      RNABSORPTION:
+        - .5
+        - relative rate of surface N to subsoil
+        - ['-']
+      RPABSORPTION:
+        - .5
+        - relative rate of surface P to subsoil
+        - ['-']
+      RKABSORPTION:
+        - .5
+        - relative rate of surface K to subsoil
+        - ['-']
+      BG_N_SUPPLY:
+        - 0.0
+        - background supply of N through atmospheric deposition
+        - ['kg ha-1 d-1']
+      BG_P_SUPPLY:
+        - 0.0
+        - background supply of P through atmospheric deposition
+        - ['kg ha-1 d-1']
+      BG_K_SUPPLY:
+        - 0.0
+        - background supply of K through atmospheric deposition
+        - ['kg ha-1 d-1']
+      NAVAILI:
+        - 10.0
+        - initial N available in the N pool     
+        - ['kg ha-1']
+      PAVAILI:
+        - 10.0
+        - initial P available in the P pool     
+        - ['kg ha-1']
+      KAVAILI:
+        - 10.0
+        - initial K available in the K pool     
+        - ['kg ha-1']
+      NMAX:
+        - 20.
+        - maximum N available in the N pool
+        - ['kg ha-1']
+      PMAX:
+        - 20.
+        - maximum P available in the P pool
+        - ['kg ha-1']
+      KMAX:
+        - 20.
+        - maximum K available in the K pool
+        - ['kg ha-1']
+      NSOILBASE:
+        - 0.0
+        - base soil supply of N available through mineralisation
+        - ['kg ha-1']
+      NSOILBASE_FR:
+        - 0.025
+        - Fraction of base soil N that comes available every day
+        - ['-']
+      PSOILBASE:
+        - 0.0
+        - base soil supply of P available through mineralisation
+        - ['kg ha-1']
+      PSOILBASE_FR:
+        - 0.025
+        - Fraction of base soil P that comes available every day
+        - ['-']
+      KSOILBASE:
+        - 0.0
+        - base soil supply of K available through mineralisation
+        - ['kg ha-1']
+      KSOILBASE_FR:
+        - 0.025
+        - Fraction of base soil K that comes available every day
+        - ['-'] 
+     
+  Sets:
+    "1":
+      <<: *wheat
+    "Winter_Wheat_101":
+      <<: *wheat

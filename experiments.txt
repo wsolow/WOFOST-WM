@@ -1,0 +1,14 @@
+python3 -m rl.train --env_config _exp_config/water/wheat.yaml --log_dir _experiments/base/water/
+python3 -m rl.train --env_config _exp_config/water/wheat_stfm.yaml --log_dir _experiments/stfm/water/
+python3 -m rl.train --env_config _exp_config/water/wheat_stfm_forecast.yaml --log_dir _experiments/stfm_forecast/water/
+python3 -m rl.train --env_config _exp_config/water/wheat_forecast.yaml --log_dir _experiments/forecast/water/
+
+python3 -m rl.train --env_config _exp_config/nitro/wheat.yaml --log_dir _experiments/base/nitro/
+python3 -m rl.train --env_config _exp_config/nitro/wheat_stfm.yaml --log_dir _experiments/stfm/nitro/
+python3 -m rl.train --env_config _exp_config/nitro/wheat_stfm_forecast.yaml --log_dir _experiments/stfm_forecast/nitro/
+python3 -m rl.train --env_config _exp_config/nitro/wheat_forecast.yaml --log_dir _experiments/forecast/nitro/
+
+python3 -m rl.train --env_config _exp_config/pheno/wheat.yaml --log_dir _experiments/base/pheno/
+python3 -m rl.train --env_config _exp_config/pheno/wheat_stfm.yaml --log_dir _experiments/stfm/pheno/
+python3 -m rl.train --env_config _exp_config/pheno/wheat_stfm_forecast.yaml --log_dir _experiments/stfm_forecast/pheno/
+python3 -m rl.train --env_config _exp_config/pheno/wheat_forecast.yaml --log_dir _experiments/forecast/pheno/

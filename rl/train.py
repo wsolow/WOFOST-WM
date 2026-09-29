@@ -20,14 +20,13 @@ def main():
         help="Path to the rsl_rl train_cfg yaml.",
     )
     parser.add_argument("--num_iterations", type=int, default=200)
-    parser.add_argument("--log_dir", type=str, default="test")
+    parser.add_argument("--log_dir", type=str, default="exp")
     parser.add_argument("--device", type=str, default="cuda")
-
     args = parser.parse_args()
 
     # Create environment
     log_dir = f"{args.log_dir}/{datetime.now().strftime('%Y%m%d_%H%M%S')}"
-    env = build_env(args.env_config, log_dir)
+    env = build_env(args.env_config, args, log_dir)
 
     runner = build_runner(env, args.rl_config, log_dir=log_dir, device=args.device)
     runner.learn(num_learning_iterations=args.num_iterations)
