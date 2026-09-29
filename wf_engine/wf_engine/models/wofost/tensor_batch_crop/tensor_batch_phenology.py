@@ -112,7 +112,7 @@ class Vernalisation_TensorBatch(BatchTensorModel):
         """
         Return the output
         """
-        if va is None:
+        if va is None or len(va) == 0:
             return self.states.VERNDVS
         else:
             output_vars = torch.empty(size=(self.num_models, len(va))).to(self.device)
@@ -324,7 +324,7 @@ class WOFOST_Phenology_TensorBatch(BatchTensorModel):
         """
         Return the phenological stage as the floor value
         """
-        if va is None:
+        if va is None or len(va) == 0:
             return self.states.DVS
         else:
             output_vars = torch.empty(size=(self.num_models, len(va))).to(self.device)

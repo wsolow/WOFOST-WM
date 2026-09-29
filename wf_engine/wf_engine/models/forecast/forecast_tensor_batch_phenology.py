@@ -6,6 +6,7 @@ Written by: Will Solow, 2025
 import datetime
 
 import torch
+from tensordict import TensorDict
 from wf_engine.inputs.input_providers import DFTensorWeatherDataContainer
 from wf_engine.inputs.weather_util import daylength
 from wf_engine.models.base_model import BatchTensorModel
@@ -102,7 +103,7 @@ class Forecast_Vernalisation_TensorBatch(BatchTensorModel):
         """
         Return the output
         """
-        if va is None:
+        if va is None or len(va) == 0:
             return self.states.VERNDVS
         else:
             output_vars = torch.empty(size=(self.num_models, len(va))).to(self.device)
@@ -206,7 +207,7 @@ class Forecast_Phenology_TensorBatch(BatchTensorModel):
 
         self.zero_tensor = torch.zeros(1, device=self.device)
 
-    def calc_rates(self, day: datetime.date, drv: DFTensorWeatherDataContainer) -> None:
+    def calc_rates(self, day: datetime.date, drv: DFTensorWeatherDataContainer, kiosk: TensorDict) -> None:
         """Calculates the rates for phenological development"""
         p = self.params
         r = self.rates
@@ -258,7 +259,7 @@ class Forecast_Phenology_TensorBatch(BatchTensorModel):
             + self._mature.float() * r.DTSUM / p.TSUM3.clamp(min=EPS)
         )
 
-    def integrate(self, day: datetime.date, delt: float = 1.0) -> None:
+    def integrate(self, day: datetime.date, kiosk: TensorDict, delt: float = 1.0) -> None:
         """Updates the state variable and checks for phenologic stages"""
 
         p = self.params
@@ -306,15 +307,15 @@ class Forecast_Phenology_TensorBatch(BatchTensorModel):
         """
         Return the phenological stage as the floor value
         """
-        if va is None:
+        if va is None or len(va) == 0:
             return self.states.DVS
         else:
             output_vars = torch.empty(size=(self.num_models, len(va))).to(self.device)
             for i, v in enumerate(va):
                 if v in self.states.trait_names():
-                    output_vars[i, :] = getattr(self.states, v)
+                    output_vars[:, i] = getattr(self.states, v)
                 elif v in self.rates.trait_names():
-                    output_vars[i, :] = getattr(self.rates, v)
+                    output_vars[:, i] = getattr(self.rates, v)
             return output_vars
 
     def get_extra_states(self) -> dict[str, torch.Tensor]:

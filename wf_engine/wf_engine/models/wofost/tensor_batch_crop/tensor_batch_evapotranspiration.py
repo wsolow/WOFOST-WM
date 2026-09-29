@@ -123,7 +123,6 @@ class EvapotranspirationCO2_TensorBatch(BatchTensorModel):
 
         SWDEP = SWEAF(ET0_CROP, p.DEPNR)
         SMCR = (1.0 - SWDEP) * (p.SMFCF - p.SMW) + p.SMW
-        print(SMCR - p.SMW)
         r.RFWS = torch.clamp((SM - p.SMW) / (SMCR - p.SMW).clamp(min=EPS), 0.0, 1.0)
 
         RFOSMX = torch.clamp((p.SM0 - SM) / p.CRAIRC.clamp(min=EPS), 0.0, 1.0)
@@ -183,7 +182,7 @@ class EvapotranspirationCO2_TensorBatch(BatchTensorModel):
         """
         Return the output
         """
-        if va is None:
+        if va is None or len(va) == 0:
             return self.rates.TRA
         else:
             output_vars = torch.empty(size=(self.num_models, len(va))).to(self.device)

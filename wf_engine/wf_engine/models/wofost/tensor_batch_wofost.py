@@ -263,7 +263,7 @@ class WOFOST_TensorBatch(BatchTensorModel):
         """
         Return the output
         """
-        if va is None:
+        if va is None or len(va) == 0:
             return self.rates.ADMI.unsqueeze(-1)
         else:
             output_vars = torch.empty(size=(self.num_models, len(va))).to(self.device)
@@ -274,6 +274,8 @@ class WOFOST_TensorBatch(BatchTensorModel):
                     output_vars[:, i] = getattr(self.rates, v)
                 elif v in self.kiosk:
                     output_vars[:, i] = getattr(self.kiosk, v)
+                else:
+                    raise Exception(f"`{v}` not in states, rates or kiosk. Ensure that `{v}` is published.")
             return output_vars
 
     def get_extra_states(self) -> dict[str, torch.Tensor]:

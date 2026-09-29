@@ -1,0 +1,64 @@
+ModelParameters:
+  EcoTypes:
+    wheat: &wheat
+       #
+       # WATER BALANCE
+       # 
+      SMFCF:
+        - 0.40 
+        - soil moisture content at field capacity
+        - ['cm3/cm3']
+      SM0:
+        - 0.50 
+        - soil moisture content at saturation
+        - ['cm3/cm3']  
+      SMW:
+        - 0.35 
+        - soil moisture content at wilting point
+        - ['cm3/cm3']
+      CRAIRC:
+        - 0.100 
+        - critical soil air content for aeration
+        - ['cm3/cm3']
+      SOPE:
+        - 0.55
+        - maximum percolation rate root zone  
+        - ['cmday-1']
+      KSUB:
+        - .37
+        - maximum percolation rate subsoil  
+        - ['cmday-1']
+      RDMSOL: 
+        - 120.0 
+        - soil maximum rootable depth
+        - ['cm']
+      IFUNRN: 
+        - 0.0
+        - indicates whether non-infiltrating fraction of rain is a function of storm size (1) or not (0)
+        - ['-']
+      SSMAX: 
+        - 0.0
+        - maximum surface storage
+        - ['cm']
+      SSI:
+        - 0.0
+        - initial surface storage   
+        - ['cm']
+      WAV:
+        - 1.0
+        - initial amount of water in total soil profile
+        - ['cm']
+      NOTINF:
+        - 1.0
+        - maximum fraction of rain not-infiltrating into the soil
+        - ['-']
+      SMLIM:     
+        - 0.37
+        - initial maximum moisture content in initial root zone
+        - ['-']
+     
+  Sets:
+    "1":
+      <<: *wheat
+    "Winter_Wheat_101":
+      <<: *wheat

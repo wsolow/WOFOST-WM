@@ -1,12 +1,15 @@
 MConfig:
-    config_fpath: _config/_crop_config/
+    log_dir: 
+    config_fpath: _config/_crop_config/wheat.yaml
     model: WOFOST_TensorBatch
-    model_parameters: wheat:Winter_Wheat_101
+    model_parameters: Winter_Wheat_101
 FConfig:
-    config_fpath: _config/_crop_config/
-    model: Forecast_Phenology_TensorBatch
-    model_parameters: wheat_phenology:Winter_Wheat_101
-    output_vars: [DVS]
+    log_dir: 
+    config_fpath: _config/_crop_config/wheat_waterbalance.yaml
+    model: Forecast_WaterbalanceFD_TensorBatch
+    model_parameters: Winter_Wheat_101
+    input_vars: [TRA, EVWMX, EVSMX, RD]
+    output_vars: [SM]
 WConfig:
     latitude: 43.5
     longitude: -113.5
@@ -25,14 +28,14 @@ EnvConfig:
     npkw_actions: [5, 0, 0, 5]
     fert_amount: 20   # kg/ha
     irrig_amount: 1 # cm/ha
-    action_interval: 7
+    action_interval: 1
     lag_time: 0
     normalize_obs: True
     past_weather: avg # all, avg, None
     future_weather: None # all, avg, None
     future_weather_len: 7
     future_weather_noise: 0.0
-    use_forecast_model: False
+    use_forecast_model: True
     forecast_model_len: 7
     reward_model: diffcost
 

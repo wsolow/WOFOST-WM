@@ -207,7 +207,7 @@ class Ferguson_ColdHardiness_TensorBatch(BatchTensorModel):
         """
         Return the LTE50
         """
-        if va is None:
+        if va is None or len(va) == 0:
             return torch.unsqueeze(self.states.LTE50, -1)
         else:
             output_vars = torch.empty(size=(self.num_models, len(va))).to(self.device)

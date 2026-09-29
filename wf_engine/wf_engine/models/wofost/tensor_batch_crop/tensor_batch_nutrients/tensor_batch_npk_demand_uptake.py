@@ -391,7 +391,7 @@ class NPK_Demand_Uptake_TensorBatch(BatchTensorModel):
         """
         Return the output
         """
-        if va is None:
+        if va is None or len(va) == 0:
             return self.rates.NDEMAND
         else:
             output_vars = torch.empty(size=(self.num_models, len(va))).to(self.device)

@@ -6,7 +6,7 @@ import gymnasium as gym
 import numpy as np
 import torch
 import yaml
-from omegaconf import DictConfig
+from omegaconf import DictConfig, OmegaConf
 from tensordict import TensorDict
 from wf_engine.inputs.nasapower import TensorNASAPowerWeatherDataProvider
 from wf_engine.models.states_rates import VariableKiosk
@@ -14,18 +14,24 @@ from wf_engine.util import get_models, param_loader
 
 
 class WofostEnv:
-    def __init__(self, cfg: DictConfig) -> None:
+    def __init__(self, cfg: DictConfig, log_dir: str | None = None) -> None:
         """Initialize the WofostEnv"""
 
         self.cfg = cfg
+        self.log_dir = log_dir
         self.num_envs = cfg.EnvConfig.num_envs
         self.device = cfg.EnvConfig.device
         torch.manual_seed(cfg.EnvConfig.seed)
         np.random.seed(cfg.EnvConfig.seed)
 
+        os.makedirs(f"{log_dir}/configs", exist_ok=True)
+
         # Set up model
         self._setup_model()
         self._setup_forecast_model()
+
+        with open(f"{log_dir}/configs/env_config.yaml", "w") as f:
+            yaml.safe_dump(OmegaConf.to_container(cfg, resolve=True), f)
 
         # Set up weather
         self.inputdataprovider = TensorNASAPowerWeatherDataProvider(
@@ -51,6 +57,7 @@ class WofostEnv:
         self.use_forecast_model = cfg.EnvConfig.use_forecast_model
         self.forecast_model_len = cfg.EnvConfig.forecast_model_len
         self.forecast_model_output = cfg.FConfig.output_vars
+        self.forecast_input_vars = cfg.FConfig.input_vars
         self.reward_model = cfg.EnvConfig.reward_model
 
         self._get_baseline_yield()
@@ -155,8 +162,13 @@ class WofostEnv:
             self.model.calc_rates(dates, self._drv)
             self.model.integrate(dates, 1.0)
             if self.use_forecast_model:
-                self.forecast_model.calc_rates(dates, self._drv)
-                self.forecast_model.integrate(dates, 1.0)
+                forecast_vars = self.model.get_output(self.forecast_input_vars)
+
+                forecast_input = TensorDict(
+                    {self.forecast_input_vars[i]: forecast_vars[:, i] for i in range(len(self.forecast_input_vars))}
+                )
+                self.forecast_model.calc_rates(dates, self._drv, forecast_input)
+                self.forecast_model.integrate(dates, forecast_input, 1.0)
 
             self.curr_doy = self.curr_doy + 1
             self.np_curr_doy = self.np_curr_doy + 1
@@ -202,6 +214,10 @@ class WofostEnv:
 
         # Get the forecasting model forecast
         forecast_out = None
+        forecast_vars = self.model.get_output(va=self.forecast_input_vars)
+        forecast_input = TensorDict(
+            {self.forecast_input_vars[i]: forecast_vars[:, i] for i in range(len(self.forecast_input_vars))}
+        )
         if self.use_forecast_model:
             curr_state = self.forecast_model.get_state_rates()
             future_doy = self.curr_doy + 1
@@ -213,8 +229,8 @@ class WofostEnv:
                 drv = self.inputdataprovider(future_doy)
                 dates = self.start_dates + self.np_curr_doy
 
-                self.forecast_model.calc_rates(dates, drv)
-                self.forecast_model.integrate(dates, 1.0)
+                self.forecast_model.calc_rates(dates, drv, forecast_input)
+                self.forecast_model.integrate(dates, forecast_input, 1.0)
                 future_doy = future_doy + 1
                 np_curr_doy = np_curr_doy + 1
 
@@ -234,6 +250,7 @@ class WofostEnv:
 
         if self.cfg.EnvConfig.normalize_obs:
             return self._normalize_obs(obs)
+
         return obs
 
     def _get_reward(self, action: torch.Tensor) -> torch.Tensor:
@@ -387,11 +404,13 @@ class WofostEnv:
             ]
         )
 
-    def _setup_model(self) -> None:
+    def _setup_model(self, fname: str = "model") -> None:
         """Set up the main model to run"""
 
         model_constr = get_models(f"{os.getcwd()}/wf_engine/wf_engine/models")[self.cfg.MConfig.model]
-        self.params = param_loader(self.cfg.MConfig)  # TODO: here is where we can batch the params and domain randomize
+        self.params = param_loader(
+            self.cfg.MConfig, self.log_dir, fname
+        )  # TODO: here is where we can batch the params and domain randomize
         self.kiosk = VariableKiosk()
         self.model = model_constr(
             None,
@@ -400,13 +419,14 @@ class WofostEnv:
             self.device,
             num_models=self.num_envs,
         )
+        self.cfg.MConfig.log_dir = f"{os.getcwd()}/{self.log_dir}/configs/{fname}.yaml"
 
-    def _setup_forecast_model(self) -> None:
+    def _setup_forecast_model(self, fname: str = "forecast_model") -> None:
         """Setup the forecast model to run"""
 
         model_constr = get_models(f"{os.getcwd()}/wf_engine/wf_engine/models")[self.cfg.FConfig.model]
         self.forecast_params = param_loader(
-            self.cfg.FConfig
+            self.cfg.FConfig, self.log_dir, fname
         )  # TODO: here is where we can batch the params and domain randomize
         self.forecast_model = model_constr(
             self.kiosk,
@@ -414,6 +434,7 @@ class WofostEnv:
             self.device,
             num_models=self.num_envs,
         )
+        self.cfg.FConfig.log_dir = f"{os.getcwd()}/{self.log_dir}/configs/{fname}.yaml"
 
     def _get_baseline_yield(self) -> None:
         """Compute the baseline yield (WSO) for use in the reward function during learning."""

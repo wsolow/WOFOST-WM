@@ -137,7 +137,7 @@ class Partitioning_NPK_TensorBatch(BatchTensorModel):
         """
         Return the output
         """
-        if va is None:
+        if va is None or len(va) == 0:
             return self.states.FO
         else:
             output_vars = torch.empty(size=(self.num_models, len(va))).to(self.device)

@@ -26,18 +26,18 @@ def main():
     parser.add_argument("--checkpoint", type=str, required=True, help="Path to the trained model checkpoint")
     parser.add_argument("--num_episodes", type=int, default=1)
     parser.add_argument("--num_envs", type=int, default=1)
-    parser.add_argument("--max_steps", type=int, default=100)
+    parser.add_argument("--max_steps", type=int, default=250)
     parser.add_argument("--device", type=str, default="cuda")
     parser.add_argument("--rl", type=argparse.BooleanOptionalAction, default=True)
     args = parser.parse_args()
 
-    env_config = OmegaConf.load(f"{args.log_dir}/{args.env_config}")
+    env_config = OmegaConf.load(f"{args.log_dir}/configs/{args.env_config}")
     env_config.EnvConfig.num_envs = args.num_envs
-    env = create_wf_env("wf-v0", env_config, wrap="rsl_rl")
+    env = create_wf_env("wf-v0", env_config, args.log_dir, wrap="rsl_rl")
 
     if args.rl:
         print("[INFO][EVAL] Loading RL policy...")
-        runner = load_runner(env, f"{args.log_dir}/{args.rl_config}", device=args.device)
+        runner = load_runner(env, f"{args.log_dir}/configs/{args.rl_config}", device=args.device)
         policy = load_policy(runner, f"{args.log_dir}/{args.checkpoint}", device=args.device)
     else:
         print("[INFO][EVAL] Loading Standard Practice policy...")

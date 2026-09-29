@@ -21,27 +21,34 @@ EPS = 1e-12
 PHENOLOGY_INT = {"Ecodorm": 0, "Budbreak": 1, "Bloom": 2, "Veraison": 3, "Ripe": 4}
 
 
-def param_loader(config: dict) -> dict:
+def param_loader(config: dict, save_dir: str = None, model_fname: str = None) -> dict:
     """
     Load the configuration of a model from dictionary
     """
-    try:
-        model_name, model_num = config["model_parameters"].split(":")
-    except:
-        raise Exception(f"Incorrectly specified model_parameters file `{config['model_parameters']}`")
+    model_num = config["model_parameters"]
 
-    fname = f"{os.getcwd()}/{config['config_fpath']}{model_name}.yaml"
-    try:
-        model = yaml.safe_load(open(fname))
-    except:
-        raise Exception(f"Unable to load file: {fname}. Check that file exists")
+    fname = f"{os.getcwd()}/{config['config_fpath']}"
+    if config.log_dir is None:
+        try:
+            model = yaml.safe_load(open(fname))
+        except:
+            raise Exception(f"Unable to load file: {fname}. Check that file exists")
+
+        try:
+            with open(f"{os.getcwd()}/{save_dir}/configs/{model_fname}.yaml", "w") as f:
+                yaml.safe_dump(model, f)
+        except:
+            raise Exception(f"Unable to save file. Check that `{os.getcwd()}/{save_dir}/configs/` exists.")
+    else:
+        try:
+            model = yaml.safe_load(open(config.log_dir))
+        except:
+            raise Exception(f"Unable to load file: {config.log_dir}. Check that file exists")
 
     try:
         cv = model["ModelParameters"]["Sets"][model_num]
     except:
-        raise Exception(
-            f"Incorrectly specified parameter file {fname}. Ensure that `{model_name}` contains parameter set `{model_num}`"
-        )
+        raise Exception(f"Incorrectly specified parameter file {fname}")
 
     for c in cv.keys():
         cv[c] = cv[c][0]

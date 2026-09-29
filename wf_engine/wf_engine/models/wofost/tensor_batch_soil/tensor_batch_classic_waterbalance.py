@@ -144,7 +144,7 @@ class WaterbalanceFD_TensorBatch(BatchTensorModel):
         self.states = self.StateVariables(
             num_models=self.num_models,
             kiosk=self.kiosk,
-            publish=["SM", "DSOS"],
+            publish=["SM", "DSOS", "TOTIRRIG"],
             SM=SM,
             SS=SS,
             SSI=p.SSI,
@@ -390,7 +390,7 @@ class WaterbalanceFD_TensorBatch(BatchTensorModel):
         """
         Return the output
         """
-        if va is None:
+        if va is None or len(va) == 0:
             return self.states.SM
         else:
             output_vars = torch.empty(size=(self.num_models, len(va))).to(self.device)

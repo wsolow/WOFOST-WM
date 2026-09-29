@@ -208,7 +208,7 @@ class GDD_Phenology_TensorBatch(BatchTensorModel):
         """
         Return the phenological stage as the floor value
         """
-        if va is None:
+        if va is None or len(va) == 0:
             return torch.unsqueeze(self.states.DVS, -1)
         else:
             output_vars = torch.empty(size=(self.num_models, len(va))).to(self.device)

@@ -13,11 +13,8 @@ from wf_gym import create_wf_env
 
 def build_env(env_config: str, log_dir: str):
     env_config = OmegaConf.load(env_config)
-    os.makedirs(log_dir, exist_ok=True)
 
-    with open(f"{log_dir}/env_config.yaml", "w") as f:
-        yaml.safe_dump(OmegaConf.to_container(env_config, resolve=True), f)
-    return create_wf_env("wf-v0", env_config, wrap="rsl_rl")
+    return create_wf_env("wf-v0", env_config, log_dir, wrap="rsl_rl")
 
 
 def load_rl_config(rsl_config_path: str) -> dict:
@@ -28,8 +25,8 @@ def load_rl_config(rsl_config_path: str) -> dict:
 
 def build_runner_from_cfg(env, rl_config: dict, log_dir: str, device: str) -> OnPolicyRunner:
     """Construct a runner from an in-memory RSL-RL config dict."""
-    os.makedirs(log_dir, exist_ok=True)
-    with open(f"{log_dir}/rl_config.yaml", "w") as f:
+    os.makedirs(f"{log_dir}/configs", exist_ok=True)
+    with open(f"{log_dir}/configs/rl_config.yaml", "w") as f:
         yaml.safe_dump(rl_config, f)
     return OnPolicyRunner(env, rl_config["train_cfg"], log_dir=log_dir, device=device)
 

@@ -93,7 +93,7 @@ class Model:
         Return the states and rates
         """
         output_vars = [self.get_extra_states()]
-        if va is None:
+        if va is None or len(va) == 0:
             for s in self.states._find_valid_variables():
                 output_vars.append(getattr(self.states, s))
             for r in self.rates._find_valid_variables():
