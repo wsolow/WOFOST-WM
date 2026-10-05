@@ -76,6 +76,7 @@ class Forecast_WaterbalanceFD_TensorBatch(BatchTensorModel):
         TOTIRRIG = Tensor(-99.0)
         PERCT = Tensor(-99.0)
         LOSST = Tensor(-99.0)
+        DSI = Tensor(-99.0)
 
         WBALRT = Tensor(-99.0)
         WBALTT = Tensor(-99.0)
@@ -143,7 +144,7 @@ class Forecast_WaterbalanceFD_TensorBatch(BatchTensorModel):
         self.NINFTB = TensorBatchAfgen(NINFTB)
         self.states = self.StateVariables(
             num_models=self.num_models,
-            publish=["SM", "DSOS", "TOTIRRIG"],
+            publish=["SM", "DSOS", "TOTIRRIG", "DSI"],
             SM=SM,
             SS=SS,
             SSI=p.SSI,
@@ -166,6 +167,7 @@ class Forecast_WaterbalanceFD_TensorBatch(BatchTensorModel):
             WBALRT=-999.0,
             WBALTT=-999.0,
             TOTIRRIG=0.0,
+            DSI=0,
             device=self.device,
         )
         self.rates = self.RateVariables(num_models=self.num_models, publish=["DTSR", "EVS"], device=self.device)
@@ -269,10 +271,12 @@ class Forecast_WaterbalanceFD_TensorBatch(BatchTensorModel):
 
         self.RDold = RD
 
-    def _on_IRRIGATE(self, amount: float, efficiency: torch.Tensor | float = 0.7) -> None:
+    def _on_IRRIGATE(self, amount: float | None = None, efficiency: torch.Tensor | float = 0.7) -> None:
         """Recieves irrigation signal"""
-        self.states.TOTIRRIG += amount
-        self._RIRR = amount * efficiency
+        if amount is not None:
+            self.states.TOTIRRIG += amount
+            self._RIRR = amount * efficiency
+            self.states.DSI = torch.where(amount != 0, self.states.DSI + 1, 0)
 
     def _determine_rooting_depth(self, kiosk: TensorDict) -> torch.Tensor:
         """Determines appropriate use of the rooting depth (RD)"""
@@ -361,6 +365,7 @@ class Forecast_WaterbalanceFD_TensorBatch(BatchTensorModel):
         s.WBALRT[inds] = 999.0
         s.WBALTT[inds] = -999.0
         s.TOTIRRIG[inds] = 0.0
+        s.DSI[inds] = 0.0
 
         r.EVS[inds] = 0.0
         r.EVW[inds] = 0.0

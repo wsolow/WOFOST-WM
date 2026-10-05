@@ -82,6 +82,9 @@ class NPK_Soil_TensorBatch(BatchTensorModel):
         TOTN = Tensor(-99.0)
         TOTP = Tensor(-99.0)
         TOTK = Tensor(-99.0)
+        DSN = Tensor(-99.0)
+        DSP = Tensor(-99.0)
+        DSK = Tensor(-99.0)
 
     class RateVariables(RatesTemplate):
         RNSOIL = Tensor(-99.0)
@@ -127,7 +130,20 @@ class NPK_Soil_TensorBatch(BatchTensorModel):
         self.states = self.StateVariables(
             num_models=self.num_models,
             kiosk=self.kiosk,
-            publish=["SURFACE_N", "SURFACE_P", "SURFACE_K", "NAVAIL", "PAVAIL", "KAVAIL", "TOTN", "TOTP", "TOTK"],
+            publish=[
+                "SURFACE_N",
+                "SURFACE_P",
+                "SURFACE_K",
+                "NAVAIL",
+                "PAVAIL",
+                "KAVAIL",
+                "TOTN",
+                "TOTP",
+                "TOTK",
+                "DSN",
+                "DSP",
+                "DSK",
+            ],
             NSOIL=p.NSOILBASE,
             PSOIL=p.PSOILBASE,
             KSOIL=p.KSOILBASE,
@@ -143,6 +159,9 @@ class NPK_Soil_TensorBatch(BatchTensorModel):
             TOTN_RUNOFF=0,
             TOTP_RUNOFF=0,
             TOTK_RUNOFF=0,
+            DSN=0,
+            DSP=0,
+            DSK=0,
             device=self.device,
         )
 
@@ -221,12 +240,17 @@ class NPK_Soil_TensorBatch(BatchTensorModel):
         if N_amount is not None:
             self._FERT_N_SUPPLY = N_amount * N_recovery
             s.TOTN = s.TOTN + N_amount
+            s.DSN = torch.where(N_amount != 0, s.DSN + 1, 0)
+
         if P_amount is not None:
             self._FERT_P_SUPPLY = P_amount * P_recovery
             s.TOTP = s.TOTP + P_amount
+            s.DSP = torch.where(N_amount != 0, s.DSP + 1, 0)
+
         if K_amount is not None:
             self._FERT_K_SUPPLY = K_amount * K_recovery
             s.TOTK = s.TOTK + K_amount
+            s.DSK = torch.where(K_amount != 0, s.DSK + 1, 0)
 
     def reset(self, inds: torch.Tensor = None) -> None:
         """Reset the model"""
@@ -262,6 +286,10 @@ class NPK_Soil_TensorBatch(BatchTensorModel):
         s.TOTN[inds] = 0.0
         s.TOTP[inds] = 0.0
         s.TOTK[inds] = 0.0
+
+        s.DSN[inds] = 0.0
+        s.DSP[inds] = 0.0
+        s.DSK[inds] = 0.0
 
         r.RNSOIL[inds] = 0.0
         r.RPSOIL[inds] = 0.0

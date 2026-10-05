@@ -3,11 +3,12 @@ import math
 
 import numpy as np
 import plotly.graph_objects as go
+import tyro
 from omegaconf import OmegaConf
 from plotly.subplots import make_subplots
+from wf_gym.util import Config, load_env
 
 from rl.util import load_policy, load_runner, run_episode
-from wf_gym import create_wf_env
 
 ACTION_LABELS = ["Nitrogen (N)", "Phosphorus (P)", "Potassium (K)", "Water"]
 
@@ -173,17 +174,30 @@ def plot_actions(all_episode_actions, show: bool = True):
     )
 
     steps = np.arange(max_len)
+    episode_labels = [f"ep {i}" for i in range(n_episodes)]
+
     for j, label in enumerate(ACTION_LABELS):
         fig.add_trace(
-            go.Scatter(x=steps, y=per_step_avg[:, j], mode="lines", name=label, legendgroup=label),
+            go.Scatter(
+                x=steps,
+                y=per_step_avg[:, j],
+                mode="lines",
+                name=label,
+                legendgroup=label,
+                line={"color": _COLOR_CYCLE[j]},
+            ),
             row=1,
             col=1,
         )
-
-    episode_labels = [f"ep {i}" for i in range(n_episodes)]
-    for j, label in enumerate(ACTION_LABELS):
         fig.add_trace(
-            go.Bar(x=episode_labels, y=per_episode_avg[:, j], name=label, legendgroup=label, showlegend=False),
+            go.Bar(
+                x=episode_labels,
+                y=per_episode_avg[:, j],
+                name=label,
+                legendgroup=label,
+                showlegend=False,
+                marker={"color": _COLOR_CYCLE[j]},
+            ),
             row=1,
             col=2,
         )
@@ -215,7 +229,7 @@ def plot_observations(all_episode_observations, labels, show: bool = True, n_col
     padded = np.full((n_episodes, max_len, max_obs), np.nan)
     for i, a in enumerate(all_episode_observations):
         padded[i, : a.shape[0], :] = a.mean(axis=1)
-    per_step_avg = np.nanmean(padded, axis=0)  # shape: (max_len, max_obs)
+    per_step_avg = np.nanmean(padded, axis=0)
 
     n_plots = len(labels)
     n_cols = max(1, min(n_cols, n_plots))
@@ -525,11 +539,9 @@ if __name__ == "__main__":
     parser.add_argument("--num_episodes", type=int, default=5)
     parser.add_argument("--max_steps", type=int, default=100)
     parser.add_argument("--device", type=str, default="cuda")
-    args = parser.parse_args()
-
-    env_config = OmegaConf.load(f"{args.log_dir}/{args.env_config}")
-    env_config.EnvConfig.num_envs = 1
-    env = create_wf_env("wf-v0", env_config, wrap="rsl_rl")
+    args, remaining = parser.parse_known_args()
+    override_config = OmegaConf.create(tyro.cli(Config, args=remaining))
+    env = load_env(args.log_dir, 1, override_config)
 
     runner = load_runner(env, f"{args.log_dir}/{args.rl_config}", device=args.device)
     policy = load_policy(runner, f"{args.log_dir}/{args.checkpoint}", device=args.device)

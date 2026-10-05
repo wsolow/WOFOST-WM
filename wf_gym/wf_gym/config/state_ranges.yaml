@@ -385,6 +385,9 @@
   TOTN:        [0,100]      # Total mineral N applied by fertilization         
   TOTP:        [0,100]      # Total mineral P applied by fertilization          
   TOTK:        [0,100]      # Total mineral K applied by fertilization 
+  DSN:         [0,20]       # Days since mineral N application
+  DSP:         [0,20]       # Days since mineral P application
+  DSK:         [0,20]       # Days since mineral K application
   SURFACE_N:   [0,20]      # Mineral N on surface layer                     
   SURFACE_P:   [0,20]      # Mineral P on surface layer                     
   SURFACE_K:   [0,20]      # Mineral K on surface layer                     
@@ -433,6 +436,7 @@
   WART:      [0,50]        # Amount of water added to root zone by increase of root growth
   TOTINF:    [0,50]        # Total amount of infiltration                      
   TOTIRRIG:  [0,50]        # Total amount of irrigation                       
+  DSI:       [0,20]        # Days since irrigation                  
   TOTIRR:    [0,50]        # Total amount of effective irrigation              
   PERCT:     [0,50]        # Total amount of water percolating from rooted zone to subsoil
   LOSST:     [0,50]        # Total amount of water lost to deeper soil       

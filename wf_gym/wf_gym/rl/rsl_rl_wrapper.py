@@ -1,3 +1,5 @@
+from typing import override
+
 import gymnasium as gym
 import torch
 from rsl_rl.env import VecEnv
@@ -50,8 +52,14 @@ class WfRslRlEnv(VecEnv):
         obs = self._env._get_obs()
         return TensorDict({"policy": obs})
 
-    def step(self, actions) -> tuple[TensorDict, torch.Tensor, torch.Tensor, dict]:
+    @override
+    def step(
+        self, actions: torch.Tensor, auto_reset: bool = True
+    ) -> tuple[TensorDict, torch.Tensor, torch.Tensor, dict]:
         """Apply actions to the environment and take a step."""
-        obs, rewards, term, trunc, info = self._env.step(actions)
+        obs, rewards, term, trunc, info = self._env.step(actions, auto_reset=auto_reset)
 
         return TensorDict({"policy": obs}), rewards, term | trunc, info
+
+    def reset(self, year_range: tuple[int]) -> None:
+        self._env.reset(year_range)

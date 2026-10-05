@@ -56,34 +56,6 @@ def param_loader(config: dict, save_dir: str = None, model_fname: str = None) ->
     return cv
 
 
-def per_task_param_loader(crop_names: dict, config: dict, params: list) -> torch.Tensor:
-    """
-    Load the available configurations of a model from dictionary and put them on tensor
-    """
-
-    dtype = config.DataConfig.dtype.rsplit("_", 1)[0]
-    fname = f"{os.getcwd()}/{config.PConfig.config_fpath}{dtype}.yaml"
-    try:
-        model = yaml.safe_load(open(fname))
-    except:
-        raise Exception(f"Unable to load file: {fname}. Check that file exists")
-    init_params = []
-    for n in crop_names[config.DataConfig.dtype]:
-        try:
-            cv = model["ModelParameters"]["Sets"][n]
-        except:
-            raise Exception(
-                f"Incorrectly specified parameter file {fname}. Ensure that `{config.DataConfig.dtype}` contains parameter set `{n}`"
-            )
-        task_params = []
-        for c in params:
-            if c in cv.keys():
-                task_params.append(cv[c][0])
-        init_params.append(task_params)
-
-    return torch.tensor(init_params)
-
-
 def get_models(folder_path: str) -> list[type]:
     """
     Get all the models in the /models/ folder

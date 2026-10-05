@@ -1,7 +1,11 @@
 import argparse
 from datetime import datetime
 
-from rl.util import build_env, build_runner
+import tyro
+from omegaconf import OmegaConf
+from wf_gym.util import Config, build_env
+
+from rl.util import build_runner
 
 
 def main():
@@ -22,11 +26,13 @@ def main():
     parser.add_argument("--num_iterations", type=int, default=200)
     parser.add_argument("--log_dir", type=str, default="exp")
     parser.add_argument("--device", type=str, default="cuda")
-    args = parser.parse_args()
+    args, remaining = parser.parse_known_args()
+    override_config = OmegaConf.create(tyro.cli(Config, args=remaining))
 
     # Create environment
     log_dir = f"{args.log_dir}/{datetime.now().strftime('%Y%m%d_%H%M%S')}"
-    env = build_env(args.env_config, args, log_dir)
+
+    env = build_env(args.env_config, override_config, log_dir)
 
     runner = build_runner(env, args.rl_config, log_dir=log_dir, device=args.device)
     runner.learn(num_learning_iterations=args.num_iterations)

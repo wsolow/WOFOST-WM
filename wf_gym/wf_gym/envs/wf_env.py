@@ -10,28 +10,22 @@ from omegaconf import DictConfig, OmegaConf
 from tensordict import TensorDict
 from wf_engine.inputs.nasapower import TensorNASAPowerWeatherDataProvider
 from wf_engine.models.states_rates import VariableKiosk
-from wf_engine.util import get_models, param_loader
+from wf_engine.util import get_models
 
 
 class WofostEnv:
-    def __init__(self, cfg: DictConfig, log_dir: str | None = None) -> None:
+    def __init__(self, cfg: DictConfig) -> None:
         """Initialize the WofostEnv"""
 
         self.cfg = cfg
-        self.log_dir = log_dir
         self.num_envs = cfg.EnvConfig.num_envs
         self.device = cfg.EnvConfig.device
         torch.manual_seed(cfg.EnvConfig.seed)
         np.random.seed(cfg.EnvConfig.seed)
 
-        os.makedirs(f"{log_dir}/configs", exist_ok=True)
-
         # Set up model
         self._setup_model()
         self._setup_forecast_model()
-
-        with open(f"{log_dir}/configs/env_config.yaml", "w") as f:
-            yaml.safe_dump(OmegaConf.to_container(cfg, resolve=True), f)
 
         # Set up weather
         self.inputdataprovider = TensorNASAPowerWeatherDataProvider(
@@ -54,7 +48,7 @@ class WofostEnv:
         self.weather_forecast = cfg.EnvConfig.future_weather
         self.weather_forecast_len = cfg.EnvConfig.future_weather_len
         self.weather_forecast_noise = cfg.EnvConfig.future_weather_noise
-        self.use_forecast_model = cfg.EnvConfig.use_forecast_model
+        self.forecast_model_obs = cfg.EnvConfig.forecast_model_obs
         self.forecast_model_len = cfg.EnvConfig.forecast_model_len
         self.forecast_model_output = cfg.FConfig.output_vars
         self.forecast_input_vars = cfg.FConfig.input_vars
@@ -76,19 +70,26 @@ class WofostEnv:
             self.action_queue.append(torch.zeros(size=self.action_space.shape, device=self.device))
 
         # Initialize the environment
+        self._resets = torch.zeros((self.num_envs,), device=self.device)
         self._reset_idx(torch.ones((self.num_envs,), device=self.device, dtype=torch.bool))
 
         # Normalization
         self._setup_normalization()
 
-    def reset(self, start_dates: np.ndarray) -> tuple[torch.Tensor, dict]:
+    def reset(self, year_range: tuple[int]) -> tuple[torch.Tensor, dict]:
         """Reset the environment."""
-        assert len(start_dates) == self.num_envs, f"Number of dates must be equal to {self.num_envs}"
-        self.start_dates = start_dates
+        self.start_dates = self._build_dates_deterministic(year_range[0], year_range[1])
+        assert len(self.start_dates) == self.num_envs, f"Number of dates must be equal to {self.num_envs}"
+        self.curr_doy = torch.zeros(self.num_envs, device=self.device, dtype=torch.int32)
+        self.curr_ep_step = torch.zeros(self.num_envs, device=self.device)
+        self.np_curr_doy = np.zeros(self.num_envs, dtype=np.int32)
+        self._curr_yield = torch.zeros(self.num_envs, device=self.device)
         self.model.reset()
         self.forecast_model.reset()
-        self.inputdataprovider.reset(start_dates)
+        self.inputdataprovider.reset(self.start_dates, torch.arange(self.num_envs, device=self.device))
         self._drv = self.inputdataprovider(self.curr_doy)
+        for i in range(self.lag_time):
+            self.action_queue[i] = torch.zeros(self.num_envs, device=self.device)
         return self._get_obs(), {}
 
     def _reset_idx(self, inds: torch.Tensor) -> None:
@@ -110,11 +111,16 @@ class WofostEnv:
         for i in range(self.lag_time):
             self.action_queue[i][inds] = 0.0
 
-    def step(self, action: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor, dict]:
+        self._resets[inds] = self._resets[inds] + 1
+
+    def step(
+        self, action: torch.Tensor, auto_reset: bool = True
+    ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor, dict]:
         """Step through the environment
 
         Args:
             action: Shape of (num_envs, num_actions)
+            auto_reset: If the environment should automatically call the reset function
 
         """
         # Push and pop action from queue
@@ -142,7 +148,7 @@ class WofostEnv:
         term, trunc = self._get_dones()
 
         reset_inds = term | trunc
-        if reset_inds.any():
+        if reset_inds.any() and auto_reset:
             self._reset_idx(reset_inds)
 
         self.obs_buf = self._get_obs()
@@ -161,7 +167,7 @@ class WofostEnv:
             # Run the model and the forecasting model on the true data
             self.model.calc_rates(dates, self._drv)
             self.model.integrate(dates, 1.0)
-            if self.use_forecast_model:
+            if self.forecast_model_obs:
                 forecast_vars = self.model.get_output(self.forecast_input_vars)
 
                 forecast_input = TensorDict(
@@ -218,7 +224,7 @@ class WofostEnv:
         forecast_input = TensorDict(
             {self.forecast_input_vars[i]: forecast_vars[:, i] for i in range(len(self.forecast_input_vars))}
         )
-        if self.use_forecast_model:
+        if not self.forecast_model_obs in [None, "None"]:
             curr_state = self.forecast_model.get_state_rates()
             future_doy = self.curr_doy + 1
             np_curr_doy = self.np_curr_doy + 1
@@ -245,7 +251,10 @@ class WofostEnv:
                 future_weather_out = future_weather_out.reshape(self.num_envs, -1)
             obs = torch.cat((obs, future_weather_out), dim=1).to(torch.float32)
         if forecast_out is not None:
-            forecast_out = forecast_out.reshape(self.num_envs, -1)
+            if self.forecast_model_obs == "avg":
+                forecast_out = forecast_out.mean(dim=0)
+            elif self.forecast_model_obs == "all":
+                forecast_out = forecast_out.reshape(self.num_envs, -1)
             obs = torch.cat((obs, forecast_out), dim=1).to(torch.float32)
 
         if self.cfg.EnvConfig.normalize_obs:
@@ -262,12 +271,17 @@ class WofostEnv:
                 (self.model.get_output(va=["WSO"]).squeeze() - self._curr_yield).clamp(min=0.0) - self._drv.WSODIFF
             ) / 1000
         if self.reward_model == "diffcost":
+            max_val = 4
+            cirricula = torch.floor_divide(self._resets, 5).clamp(max=max_val)
+            alpha = 100  # * (cirricula / max_val)
+            beta = 5  # * (cirricula / max_val)
             return (
                 (
                     (1 * (self.model.get_output(va=["WSO"]).squeeze() - self._curr_yield)).clamp(min=0.0)
                     - self._drv.WSODIFF
                 )
-                - 100 * action[:, 0:3].sum(dim=1)
+                - alpha * action[:, 0:3].sum(dim=1)
+                - beta * action[:, -1:].sum(dim=1)
             ) / 100
         return torch.zeros((self.num_envs,), device=self.device)
 
@@ -290,6 +304,29 @@ class WofostEnv:
         obs = obs * (self._obs_norm_ranges[:, 1] - self._obs_norm_ranges[:, 0] + 1e-12) + self._obs_norm_ranges[:, 0]
 
         return obs
+
+    def _build_dates_deterministic(self, start_year: int, end_year: int) -> np.ndarray:
+        """
+        Build N datetime64[D] dates with the same month/day, with years chosen
+        randomly (with replacement) from the given range.
+
+        Args:
+            month (int): Month (1-12)
+            day (int): Day of month
+            start_year (int): First year (inclusive)
+            end_year (int): Last year (inclusive)
+            n (int): Number of dates to return
+            seed (int, optional): Seed for reproducibility
+
+        Returns:
+            np.ndarray: Array of length n, dtype datetime64[D] (NaT for invalid dates)
+        """
+
+        chosen_years = np.arange(start_year, end_year + 1)
+
+        date_strs = [f"{y:04d}-{self.start_month:02d}-{self.start_day:02d}" for y in chosen_years]
+        dates = np.array(date_strs, dtype="datetime64[D]")
+        return dates
 
     def _build_dates(self, num_envs: int, month: int, day: int, start_year, end_year) -> np.ndarray:
         """
@@ -363,10 +400,16 @@ class WofostEnv:
             if self.weather_forecast == "all"
             else (len(self.weather_output) if self.weather_forecast == "avg" else 0)
         )
+
+        forecast_model_obs_len = (
+            len(self.forecast_model_output) * self.forecast_model_len
+            if self.forecast_model_obs == "all"
+            else (len(self.forecast_model_output) if self.forecast_model_obs == "avg" else 0)
+        )
         self.single_observation_space = gym.spaces.Box(
             low=-float("inf"),
             high=float("inf"),
-            shape=((crop_len + daily_weather_len + forecast_weather_len),),
+            shape=((crop_len + daily_weather_len + forecast_weather_len + forecast_model_obs_len),),
         )
 
         # Configure the action space for RL learning
@@ -400,7 +443,11 @@ class WofostEnv:
                     if self.weather_forecast == "all"
                     else (self.cfg.WConfig.weather_output if self.weather_forecast == "avg" else [])
                 )
-                + (list(self.cfg.FConfig.output_vars) * self.forecast_model_len if self.use_forecast_model else [])
+                + (
+                    list(self.cfg.FConfig.output_vars) * self.forecast_model_len
+                    if self.forecast_model_obs == "all"
+                    else (self.cfg.FConfig.output_vars if self.forecast_model_obs == "avg" else [])
+                )
             ]
         )
 
@@ -408,10 +455,8 @@ class WofostEnv:
         """Set up the main model to run"""
 
         model_constr = get_models(f"{os.getcwd()}/wf_engine/wf_engine/models")[self.cfg.MConfig.model]
-        self.params = param_loader(
-            self.cfg.MConfig, self.log_dir, fname
-        )  # TODO: here is where we can batch the params and domain randomize
         self.kiosk = VariableKiosk()
+        self.params = OmegaConf.to_container(self.cfg.MParams, resolve=True)
         self.model = model_constr(
             None,
             self.kiosk,
@@ -419,22 +464,18 @@ class WofostEnv:
             self.device,
             num_models=self.num_envs,
         )
-        self.cfg.MConfig.log_dir = f"{os.getcwd()}/{self.log_dir}/configs/{fname}.yaml"
 
     def _setup_forecast_model(self, fname: str = "forecast_model") -> None:
         """Setup the forecast model to run"""
 
         model_constr = get_models(f"{os.getcwd()}/wf_engine/wf_engine/models")[self.cfg.FConfig.model]
-        self.forecast_params = param_loader(
-            self.cfg.FConfig, self.log_dir, fname
-        )  # TODO: here is where we can batch the params and domain randomize
+        self.forecast_params = OmegaConf.to_container(self.cfg.FParams, resolve=True)
         self.forecast_model = model_constr(
             self.kiosk,
             self.forecast_params,
             self.device,
             num_models=self.num_envs,
         )
-        self.cfg.FConfig.log_dir = f"{os.getcwd()}/{self.log_dir}/configs/{fname}.yaml"
 
     def _get_baseline_yield(self) -> None:
         """Compute the baseline yield (WSO) for use in the reward function during learning."""
