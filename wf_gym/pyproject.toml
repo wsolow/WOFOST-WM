@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 [project]
 name = "wf_gym"
 version = "1.0.0"
-dependencies = ["gymnasium"]
+dependencies = ["gymnasium", "wf_engine"]
 requires-python = ">=3.10"
 authors = [
   {name = "Will Solow", email = "soloww@oregonstate.edu"},
@@ -13,7 +13,7 @@ authors = [
 maintainers = [
   {name = "Will Solow", email = "soloww@oregonstate.edu"}
 ]
-description = "Model Engine for differentiable models"
+description = "Gymnasium environment for WOFOST Engine"
 readme = "README.md"
 license = {file = "LICENSE.md"}
 keywords = ["WOFOST", "engine"]
@@ -22,10 +22,8 @@ classifiers = [
   "Programming Language :: Python"
 ]
 
+[tool.uv.sources]
+wf_engine = { path = "wf_engine", editable = true }
+
 [project.urls]
-Homepage = "https://github.com/wsolow/model_engine"
-Documentation = "https://github.com/wsolow/model_engine"
-Repository = "https://github.com/wsolow/model_engine"
-"Bug Tracker" = "https://github.com/wsolow/model_engine"
-Changelog = "https://github.com/wsolow/model_engine"
 

@@ -23,13 +23,13 @@ MParams:
     KSOILBASE: 0.0
     KSOILBASE_FR: 0.025
     # WATER BALANCE
-    SMFCF: 0.460 
-    SM0: 0.570 
-    SMW: 0.300 
-    CRAIRC: 0.100 
+    SMFCF: 0.4
+    SM0: 0.53
+    SMW: 0.28
+    CRAIRC: 0.110 
     SOPE: 0.55
-    KSUB: .37
-    RDMSOL:  120.0 
+    KSUB: .36
+    RDMSOL:  130.0 
     IFUNRN:  0.0
     SSMAX:  0.0
     SSI: 0.0

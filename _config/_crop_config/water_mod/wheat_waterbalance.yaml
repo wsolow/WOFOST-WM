@@ -1,0 +1,15 @@
+FParams:
+  SMFCF: 0.4
+  SM0: 0.53
+  SMW: 0.28
+  CRAIRC: 0.110 
+  SOPE: 0.55
+  KSUB: .36
+  RDMSOL:  130.0 
+  IFUNRN:  0.0
+  SSMAX:  0.0
+  SSI: 0.0
+  WAV: 1.0
+  NOTINF: 1.0
+  SMLIM: 0.37
+
