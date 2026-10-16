@@ -29,13 +29,13 @@ FConfig:
   - EVSMX
   - RD
   model: Forecast_WaterbalanceFD_TensorBatch
-  model_parameters: Winter_Wheat_101
+  
   output_vars:
   - SM
 MConfig:
   config_fpath: _config/_crop_config/wheat.yaml
   model: WOFOST_TensorBatch
-  model_parameters: Winter_Wheat_101
+  
 WConfig:
   crop_output:
   - WSO

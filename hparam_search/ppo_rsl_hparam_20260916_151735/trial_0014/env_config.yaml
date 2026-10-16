@@ -23,13 +23,13 @@ EnvConfig:
 FConfig:
   config_fpath: _config/_crop_config/
   model: Forecast_Phenology_TensorBatch
-  model_parameters: wheat_phenology:Winter_Wheat_101
+  
   output_vars:
   - DVS
 MConfig:
   config_fpath: _config/_crop_config/
   model: WOFOST_TensorBatch
-  model_parameters: wheat:Winter_Wheat_101
+  
 WConfig:
   crop_output:
   - WSO

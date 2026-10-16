@@ -1,11 +1,9 @@
 MConfig:
     config_fpath: _config/_crop_config/wheat.yaml
     model: WOFOST_TensorBatch
-    model_parameters: Winter_Wheat_101
 FConfig:
     config_fpath: _config/_crop_config/wheat_waterbalance.yaml
     model: Forecast_WaterbalanceFD_TensorBatch
-    model_parameters: Winter_Wheat_101
     input_vars: [TRA, EVWMX, EVSMX, RD]
     output_vars: [SM]
 WConfig:

@@ -245,14 +245,12 @@ class MPCfg:
 class MCfg:
     config_fpath: str | None = None
     model: str | None = None
-    model_parameters: str | None = None
 
 
 @dataclass
 class FCfg:
     config_fpath: str | None = None
     model: str | None = None
-    model_parameters: str | None = None
     input_vars: list[str] | None = None
     output_vars: list[str] | None = None
 

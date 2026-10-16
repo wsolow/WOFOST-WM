@@ -1,11 +1,11 @@
 MConfig:
     config_fpath: _config/_crop_config/wheat.yaml
     model: WOFOST_TensorBatch
-    model_parameters: Winter_Wheat_101
+    
 FConfig:
     config_fpath: _config/_crop_config/wheat_phenology.yaml
     model: Forecast_Phenology_TensorBatch
-    model_parameters: Winter_Wheat_101
+    
     input_vars: []
     output_vars: [DVS]
 WConfig:

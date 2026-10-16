@@ -1,11 +1,11 @@
 MConfig:
     config_fpath: _config/_crop_config/wheat.yaml
     model: WOFOST_TensorBatch
-    model_parameters: Winter_Wheat_101
+    
 FConfig:
     config_fpath: _config/_crop_config/wheat_phenology.yaml
     model: Forecast_Phenology_TensorBatch
-    model_parameters: Winter_Wheat_101
+    
     input_vars: []
     output_vars: [DVS]
 WConfig:
@@ -30,7 +30,7 @@ EnvConfig:
     lag_time: 0
     normalize_obs: True
     past_weather: avg # all, avg, None
-    future_weather: None # all, avg, None
+    future_weather: avg # all, avg, None
     future_weather_len: 7
     future_weather_noise: 0.0
     forecast_model_obs: "all"
