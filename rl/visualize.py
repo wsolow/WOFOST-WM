@@ -541,9 +541,9 @@ if __name__ == "__main__":
     parser.add_argument("--device", type=str, default="cuda")
     args, remaining = parser.parse_known_args()
     override_config = OmegaConf.create(tyro.cli(Config, args=remaining))
-    env = load_env(args.log_dir, 1, override_config)
+    env, cfg = load_env(args.log_dir, 1, override_config)
 
-    runner = load_runner(env, f"{args.log_dir}/{args.rl_config}", device=args.device)
+    runner = load_runner(env, f"{args.log_dir}/configs/{args.rl_config}", device=args.device)
     policy = load_policy(runner, f"{args.log_dir}/{args.checkpoint}", device=args.device)
 
     rewards, length, actions, observations = run_episode(env, policy, args.device, max_steps=args.max_steps)

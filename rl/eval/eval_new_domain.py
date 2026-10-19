@@ -215,6 +215,7 @@ def main():
         required=True,
         help="Directory with target wheat.yaml and the nitrogen, phenology, and water-balance forecast files",
     )
+    parser.add_argument("--fname", type=str, help="Name of file prefix")
     add_common_eval_args(parser)
     args = parser.parse_args()
 
@@ -243,7 +244,7 @@ def main():
             f"mparams+fparams [{_fmt(group['both']['max_yield'])}, {_fmt(group['both']['reward'])}]"
         )
 
-    destination = exp_dir / "domain_eval.csv"
+    destination = exp_dir / f"{args.fname}_domain_eval.csv"
     write_domain_csv(destination, summary)
     print(f"[INFO][EVAL] Wrote {destination}")
     return summary

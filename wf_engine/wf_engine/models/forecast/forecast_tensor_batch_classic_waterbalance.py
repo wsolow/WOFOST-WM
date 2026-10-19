@@ -271,6 +271,10 @@ class Forecast_WaterbalanceFD_TensorBatch(BatchTensorModel):
 
         self.RDold = RD
 
+    def apply_action(self, n: torch.Tensor, p: torch.Tensor, k: torch.Tensor, w: torch.Tensor) -> None:
+        """Apply irrigation actions."""
+        self._on_IRRIGATE(w)
+
     def _on_IRRIGATE(self, amount: float | None = None, efficiency: torch.Tensor | float = 0.7) -> None:
         """Recieves irrigation signal"""
         if amount is not None:
