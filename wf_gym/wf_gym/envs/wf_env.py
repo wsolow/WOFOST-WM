@@ -141,12 +141,13 @@ class WofostEnv:
             action[:, 2] * self.fert_amount,
             action[:, 3] * self.irrig_amount,
         )
-        self.forecast_model.apply_action(
-            action[:, 0] * self.fert_amount,
-            action[:, 1] * self.fert_amount,
-            action[:, 2] * self.fert_amount,
-            action[:, 3] * self.irrig_amount,
-        )
+        if self.forecast_model is not None:
+            self.forecast_model.apply_action(
+                action[:, 0] * self.fert_amount,
+                action[:, 1] * self.fert_amount,
+                action[:, 2] * self.fert_amount,
+                action[:, 3] * self.irrig_amount,
+            )
         self._run_model(self.action_interval)
 
         self.curr_ep_step += self.action_interval

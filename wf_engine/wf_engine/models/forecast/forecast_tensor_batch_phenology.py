@@ -99,6 +99,9 @@ class Forecast_Vernalisation_TensorBatch(BatchTensorModel):
         self._force_vernalisation[inds] = 0.0
         self._IS_VERNALIZED[inds] = 0.0
 
+    def apply_action(self, n: torch.Tensor, p: torch.Tensor, k: torch.Tensor, w: torch.Tensor) -> None:
+        """Apply no action."""
+
     def get_output(self, va: list[str] = None) -> torch.Tensor:
         """
         Return the output
@@ -302,6 +305,9 @@ class Forecast_Phenology_TensorBatch(BatchTensorModel):
 
         if torch.any(self.params.IDSL >= 2):
             self.vernalisation.reset(inds=inds)
+
+    def apply_action(self, n: torch.Tensor, p: torch.Tensor, k: torch.Tensor, w: torch.Tensor) -> None:
+        """Apply no action."""
 
     def get_output(self, va: list[str] = None) -> torch.Tensor:
         """
