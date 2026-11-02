@@ -1,0 +1,10 @@
+experiment                              ,variant ,stfm ,        base_max_yield,        base_reward,        mparams_max_yield,        mparams_reward,        mparams_fparams_max_yield,        mparams_fparams_reward
+_experiments/weekly/nitro_mod/idaho_lag0,stfm_avg,water,               4726.11,              39.73,                  4643.65,                 39.51,                          4653.48,                         39.57
+
+experiment                              ,variant ,stfm ,log_dir                                                                ,checkpoint  ,evaluation,        max_yield,        reward
+_experiments/weekly/nitro_mod/idaho_lag0,stfm_avg,water,_experiments/weekly/nitro_mod/idaho_lag0/stfm_avg/water/20261019_150210,model_100.pt,base      ,          4719.38,         39.90
+_experiments/weekly/nitro_mod/idaho_lag0,stfm_avg,water,_experiments/weekly/nitro_mod/idaho_lag0/stfm_avg/water/20261019_150210,model_100.pt,mparams   ,          4820.48,         41.43
+_experiments/weekly/nitro_mod/idaho_lag0,stfm_avg,water,_experiments/weekly/nitro_mod/idaho_lag0/stfm_avg/water/20261019_150210,model_100.pt,both      ,          4836.88,         41.54
+_experiments/weekly/nitro_mod/idaho_lag0,stfm_avg,water,_experiments/weekly/nitro_mod/idaho_lag0/stfm_avg/water/20261019_160515,model_140.pt,base      ,          4732.84,         39.56
+_experiments/weekly/nitro_mod/idaho_lag0,stfm_avg,water,_experiments/weekly/nitro_mod/idaho_lag0/stfm_avg/water/20261019_160515,model_140.pt,mparams   ,          4466.82,         37.60
+_experiments/weekly/nitro_mod/idaho_lag0,stfm_avg,water,_experiments/weekly/nitro_mod/idaho_lag0/stfm_avg/water/20261019_160515,model_140.pt,both      ,          4470.08,         37.60

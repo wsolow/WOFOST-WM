@@ -52,6 +52,8 @@ def main():
         summary[parent] = {
             "max_yield": _json_float(mean[0]),
             "reward": _json_float(mean[1]),
+            "nitrogen": _json_float(mean[2]),
+            "water": _json_float(mean[3]),
             "n": n_ok,
             "runs": [
                 {
@@ -59,17 +61,23 @@ def main():
                     "checkpoint": checkpoint,
                     "max_yield": _json_float(result[0]),
                     "reward": _json_float(result[1]),
+                    "nitrogen": _json_float(result[2]),
+                    "water": _json_float(result[3]),
                 }
                 for run, checkpoint, result in zip(runs, checkpoints, results)
             ],
         }
         print(
-            f"[INFO][EVAL] {parent}: mean [max_yield, reward] = [{mean[0]:.2f}, {mean[1]:.2f}] (n={n_ok}/{len(runs)})"
+            f"[INFO][EVAL] {parent}: mean [max_yield, reward, nitrogen, water] = "
+            f"[{mean[0]:.2f}, {mean[1]:.2f}, {mean[2]:.2f}, {mean[3]:.2f}] (n={n_ok}/{len(runs)})"
         )
 
-    print("\n=== Group means: [max_yield, reward] ===")
+    print("\n=== Group means: [max_yield, reward, nitrogen, water] ===")
     for parent, group in summary.items():
-        print(f"{parent}: [{_fmt(group['max_yield'])}, {_fmt(group['reward'])}]")
+        print(
+            f"{parent}: [{_fmt(group['max_yield'])}, {_fmt(group['reward'])}, "
+            f"{_fmt(group['nitrogen'])}, {_fmt(group['water'])}]"
+        )
 
     if args.out:
         _write_results_csv(args.out, summary)
@@ -121,7 +129,14 @@ def _write_results_csv(path: str, summary: dict) -> None:
         writer = csv.writer(handle)
         header = ["experiment", "variant"]
         for stfm in stfms:
-            header.extend([f"{stfm}_max_yield", f"{stfm}_reward"])
+            header.extend(
+                [
+                    f"{stfm}_max_yield",
+                    f"{stfm}_reward",
+                    f"{stfm}_nitrogen",
+                    f"{stfm}_water",
+                ]
+            )
         writer.writerow(header)
         for experiment in experiments:
             for variant in variants:
@@ -131,13 +146,32 @@ def _write_results_csv(path: str, summary: dict) -> None:
                 for stfm in stfms:
                     group = lookup.get((experiment, variant, stfm))
                     if group is None:
-                        row.extend(["", ""])
+                        row.extend(["", "", "", ""])
                     else:
-                        row.extend([_fmt(group["max_yield"]), _fmt(group["reward"])])
+                        row.extend(
+                            [
+                                _fmt(group["max_yield"]),
+                                _fmt(group["reward"]),
+                                _fmt(group["nitrogen"]),
+                                _fmt(group["water"]),
+                            ]
+                        )
                 writer.writerow(row)
 
         writer.writerow([])
-        writer.writerow(["experiment", "variant", "stfm", "log_dir", "checkpoint", "max_yield", "reward"])
+        writer.writerow(
+            [
+                "experiment",
+                "variant",
+                "stfm",
+                "log_dir",
+                "checkpoint",
+                "max_yield",
+                "reward",
+                "nitrogen",
+                "water",
+            ]
+        )
         for experiment, variant, stfm, _, group in sorted(
             parsed, key=lambda item: (_sort_key(item[1], _VARIANT_ORDER), _sort_key(item[2], _STFM_ORDER), item[0])
         ):
@@ -151,6 +185,8 @@ def _write_results_csv(path: str, summary: dict) -> None:
                         run["checkpoint"] or "",
                         _fmt(run["max_yield"]),
                         _fmt(run["reward"]),
+                        _fmt(run["nitrogen"]),
+                        _fmt(run["water"]),
                     ]
                 )
 

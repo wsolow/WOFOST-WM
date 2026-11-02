@@ -280,7 +280,7 @@ class Forecast_WaterbalanceFD_TensorBatch(BatchTensorModel):
         if amount is not None:
             self.states.TOTIRRIG += amount
             self._RIRR = amount * efficiency
-            self.states.DSI = torch.where(amount != 0, self.states.DSI + 1, 0)
+            self.states.DSI = torch.where(amount == 0, self.states.DSI + 1, 0)
 
     def _determine_rooting_depth(self, kiosk: TensorDict) -> torch.Tensor:
         """Determines appropriate use of the rooting depth (RD)"""

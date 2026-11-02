@@ -80,9 +80,7 @@ def main():
         parser.error(str(exc))
 
     written = write_scripts(chunks, Path(args.save_dir))
-    print(
-        f"[INFO][SLURM] Wrote {len(commands)} commands into {len(written)} scripts under {args.save_dir}"
-    )
+    print(f"[INFO][SLURM] Wrote {len(commands)} commands into {len(written)} scripts under {args.save_dir}")
     for path in written:
         print(f"[INFO][SLURM] {path}")
 

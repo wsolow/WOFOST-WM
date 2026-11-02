@@ -4,7 +4,7 @@ import re
 
 import numpy as np
 from tensorboard.backend.event_processing.event_accumulator import EventAccumulator
-from wf_gym.policies.n_policy import NetherlandsReactiveNitrogen
+from wf_gym.policies.policy import create_policy
 from wf_gym.util import load_env
 
 from rl.util import load_policy, load_runner, run_episode_with_years
@@ -19,6 +19,7 @@ def add_common_eval_args(parser):
     parser.add_argument("--max_steps", type=int, default=250)
     parser.add_argument("--device", type=str, default="cuda")
     parser.add_argument("--rl", action=argparse.BooleanOptionalAction, default=True)
+    parser.add_argument("--sp", type=str, default="reactive_nitrogen", help="Standard-practice policy name")
     parser.add_argument("--ys", type=int, default=2011, help="Starting year for evaluation")
     parser.add_argument("--ye", type=int, default=2025, help="Ending year for evaluation")
 
@@ -68,7 +69,8 @@ def best_checkpoint(log_dir: str, delete_others: bool = False) -> tuple[str, int
 def evaluate_log_dir(log_dir, checkpoint, args, override_cfg):
     """Runs the same evaluation as the single-dir script (minus plotting).
 
-    Returns [max_yield, reward].
+    Returns [max_yield, reward, nitrogen, water], where nitrogen and water are
+    the average total amounts applied per episode across parallel environments.
     """
     env, env_cfg = load_env(log_dir, args.num_envs, override_cfg)
 
@@ -76,25 +78,31 @@ def evaluate_log_dir(log_dir, checkpoint, args, override_cfg):
         runner = load_runner(env, f"{log_dir}/configs/rl_config.yaml", device=args.device)
         policy = load_policy(runner, f"{log_dir}/{checkpoint}", device=args.device)
     else:
-        policy = NetherlandsReactiveNitrogen(env, env_cfg)
+        policy = create_policy(getattr(args, "sp", "reactive_nitrogen"), env, env_cfg)
         policy.reset()
 
-    all_rewards, all_observations = [], []
+    all_rewards, all_actions, all_observations = [], [], []
     for _ in range(args.num_episodes):
         if hasattr(policy, "reset"):
             policy.reset()
-        rewards, _, _, observations = run_episode_with_years(env, policy, (args.ys, args.ye))
+        rewards, _, actions, observations = run_episode_with_years(env, policy, (args.ys, args.ye))
         all_rewards.append(rewards)
+        all_actions.append(actions)
         all_observations.append(observations)
 
     max_yield = np.asarray(all_observations).squeeze().max(axis=0)[:, 0].mean()
     reward = np.asarray(all_rewards).squeeze().sum(axis=0).mean()
+    # Actions are shaped (steps, parallel environments, channels), with
+    # channels ordered as nitrogen, phosphorus, potassium, and water.
+    episode_action_totals = np.asarray([actions.mean(axis=1).sum(axis=0) for actions in all_actions])
+    nitrogen = episode_action_totals[:, 0].mean()
+    water = episode_action_totals[:, 3].mean()
 
     # Free the env between runs (helps with GPU memory when looping many dirs)
     if hasattr(env, "close"):
         env.close()
 
-    return [float(max_yield), float(reward)]
+    return [float(max_yield), float(reward), float(nitrogen), float(water)]
 
 
 def resolve_checkpoints(log_dirs, checkpoints):
@@ -118,7 +126,7 @@ def evaluate_many(log_dirs, checkpoints, args, override_cfg):
             results.append(evaluate_log_dir(log_dir, ckpt, args, override_cfg))
         except Exception as e:  # keep going if one run fails
             print(f"[ERROR][EVAL] {log_dir} failed: {e}")
-            results.append([float("nan"), float("nan")])
+            results.append([float("nan")] * 4)
     return results
 
 

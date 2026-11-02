@@ -237,17 +237,17 @@ class Forecast_NPK_Soil_TensorBatch(BatchTensorModel):
         if N_amount is not None:
             self._FERT_N_SUPPLY = N_amount * N_recovery
             s.TOTN = s.TOTN + N_amount
-            s.DSN = torch.where(N_amount != 0, s.DSN + 1, 0)
+            s.DSN = torch.where(N_amount == 0, s.DSN + 1, 0)
 
         if P_amount is not None:
             self._FERT_P_SUPPLY = P_amount * P_recovery
             s.TOTP = s.TOTP + P_amount
-            s.DSP = torch.where(N_amount != 0, s.DSP + 1, 0)
+            s.DSP = torch.where(N_amount == 0, s.DSP + 1, 0)
 
         if K_amount is not None:
             self._FERT_K_SUPPLY = K_amount * K_recovery
             s.TOTK = s.TOTK + K_amount
-            s.DSK = torch.where(K_amount != 0, s.DSK + 1, 0)
+            s.DSK = torch.where(K_amount == 0, s.DSK + 1, 0)
 
     def reset(self, inds: torch.Tensor = None) -> None:
         """Reset the model"""

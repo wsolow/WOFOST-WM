@@ -1,0 +1,10 @@
+experiment                              ,variant,stfm ,        base_max_yield,        base_reward,        mparams_max_yield,        mparams_reward,        mparams_fparams_max_yield,        mparams_fparams_reward
+_experiments/weekly/nitro_mod/idaho_lag7,stfm   ,nitro,               4547.63,              36.47,                  4509.11,                 36.46,                          3970.47,                         31.94
+
+experiment                              ,variant,stfm ,log_dir                                                            ,checkpoint  ,evaluation,        max_yield,        reward
+_experiments/weekly/nitro_mod/idaho_lag7,stfm   ,nitro,_experiments/weekly/nitro_mod/idaho_lag7/stfm/nitro/20261019_163109,model_170.pt,base      ,          4571.56,         36.64
+_experiments/weekly/nitro_mod/idaho_lag7,stfm   ,nitro,_experiments/weekly/nitro_mod/idaho_lag7/stfm/nitro/20261019_163109,model_170.pt,mparams   ,          4443.71,         35.88
+_experiments/weekly/nitro_mod/idaho_lag7,stfm   ,nitro,_experiments/weekly/nitro_mod/idaho_lag7/stfm/nitro/20261019_163109,model_170.pt,both      ,          4089.02,         33.10
+_experiments/weekly/nitro_mod/idaho_lag7,stfm   ,nitro,_experiments/weekly/nitro_mod/idaho_lag7/stfm/nitro/20261019_170839,model_160.pt,base      ,          4523.69,         36.31
+_experiments/weekly/nitro_mod/idaho_lag7,stfm   ,nitro,_experiments/weekly/nitro_mod/idaho_lag7/stfm/nitro/20261019_170839,model_160.pt,mparams   ,          4574.52,         37.04
+_experiments/weekly/nitro_mod/idaho_lag7,stfm   ,nitro,_experiments/weekly/nitro_mod/idaho_lag7/stfm/nitro/20261019_170839,model_160.pt,both      ,          3851.92,         30.77
