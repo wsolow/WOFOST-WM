@@ -1,5 +1,9 @@
+import hashlib
+import json
 import os
+import tempfile
 from collections import deque
+from copy import deepcopy
 from pathlib import Path
 
 import gymnasium as gym
@@ -11,6 +15,61 @@ from tensordict import TensorDict
 from wf_engine.inputs.nasapower import TensorNASAPowerWeatherDataProvider
 from wf_engine.models.states_rates import VariableKiosk
 from wf_engine.util import get_models
+
+_BASELINE_CACHE_VERSION = 1
+_BASELINE_CACHE_DIR = Path(__file__).resolve().parents[1] / ".cache" / "baseline_yield"
+
+
+def _canonicalize(value):
+    if torch.is_tensor(value):
+        return {
+            "type": "torch.Tensor",
+            "dtype": str(value.dtype),
+            "shape": list(value.shape),
+            "values": value.detach().cpu().tolist(),
+        }
+    if isinstance(value, np.ndarray):
+        return {
+            "type": "numpy.ndarray",
+            "dtype": str(value.dtype),
+            "shape": list(value.shape),
+            "values": value.tolist(),
+        }
+    if isinstance(value, dict):
+        return {str(key): _canonicalize(value[key]) for key in sorted(value, key=str)}
+    if isinstance(value, (list, tuple)):
+        return [_canonicalize(item) for item in value]
+    if isinstance(value, (str, int, float, bool)) or value is None:
+        return value
+    if all(hasattr(value, name) for name in ("x_list", "y_list", "slopes")):
+        return {
+            "type": f"{type(value).__module__}.{type(value).__qualname__}",
+            "x_list": _canonicalize(value.x_list),
+            "y_list": _canonicalize(value.y_list),
+            "slopes": _canonicalize(value.slopes),
+        }
+    if hasattr(value, "__dict__"):
+        return {
+            "type": f"{type(value).__module__}.{type(value).__qualname__}",
+            "attributes": _canonicalize(vars(value)),
+        }
+    return {"type": f"{type(value).__module__}.{type(value).__qualname__}", "value": repr(value)}
+
+
+def _model_cache_metadata(model):
+    return {
+        "class": f"{type(model).__module__}.{type(model).__qualname__}",
+        "parameters": {
+            str(key): _canonicalize(value)
+            for key, value in sorted(model.get_params().items(), key=lambda item: str(item[0]))
+        },
+        "submodels": [_model_cache_metadata(submodel) for submodel in model.get_sub_models()],
+    }
+
+
+def _metadata_hash(metadata: dict) -> str:
+    encoded = json.dumps(metadata, sort_keys=True, separators=(",", ":")).encode()
+    return hashlib.sha256(encoded).hexdigest()
 
 
 class WofostEnv:
@@ -43,6 +102,8 @@ class WofostEnv:
         self.start_day = cfg.WConfig.start_day
         self.start_month = cfg.WConfig.start_month
         self.year_range = cfg.WConfig.year_range
+        self.latitude = cfg.WConfig.latitude
+        self.longitude = cfg.WConfig.longitude
         self.lag_time = cfg.EnvConfig.lag_time
         self.past_weather = cfg.EnvConfig.past_weather
         self.weather_forecast = cfg.EnvConfig.future_weather
@@ -53,6 +114,10 @@ class WofostEnv:
         self.forecast_model_output = cfg.FConfig.output_vars
         self.forecast_input_vars = cfg.FConfig.input_vars
         self.reward_model = cfg.EnvConfig.reward_model
+        self.rollout = cfg.EnvConfig.rollout
+        self.rollout_type = cfg.EnvConfig.rollout_type
+        self.rollout_k = cfg.EnvConfig.rollout_k
+        self.rollout_scale = cfg.EnvConfig.rollout_scale
 
         self._get_baseline_yield()
 
@@ -61,6 +126,7 @@ class WofostEnv:
         self.np_curr_doy = np.zeros(self.num_envs, dtype=np.int32)
         self._curr_yield = torch.zeros(size=(self.num_envs,), device=self.device)
         self._weather_out = None
+        self._rollout_advantage = torch.zeros(self.num_envs, device=self.device)
 
         self._configure_spaces()
 
@@ -84,6 +150,7 @@ class WofostEnv:
         self.curr_ep_step = torch.zeros(self.num_envs, device=self.device)
         self.np_curr_doy = np.zeros(self.num_envs, dtype=np.int32)
         self._curr_yield = torch.zeros(self.num_envs, device=self.device)
+        self._rollout_advantage = torch.zeros(self.num_envs, device=self.device)
         self.model.reset()
         self.forecast_model.reset()
         self.inputdataprovider.reset(self.start_dates, torch.arange(self.num_envs, device=self.device))
@@ -126,28 +193,20 @@ class WofostEnv:
         # Push and pop action from queue
         self.action_queue.append(action)
         action = self.action_queue.popleft()
-
         if isinstance(self.single_action_space, gym.spaces.Discrete):
             action = self._decode_discrete_action(action, self._nvec)
         elif isinstance(self.single_action_space, gym.spaces.Box):
             action = torch.sigmoid(action)
+        print(self.rollout)
+        if self.rollout:
+            print("rolling out...")
+            self._rollout_advantage = self._rollout_model(action)
+            print(self._rollout_advantage)
         # Save current yield
         self._curr_yield = self.model.get_output(va=["WSO"]).squeeze(-1)
 
         # Apply action and run model
-        self.model.apply_action(
-            action[:, 0] * self.fert_amount,
-            action[:, 1] * self.fert_amount,
-            action[:, 2] * self.fert_amount,
-            action[:, 3] * self.irrig_amount,
-        )
-        if self.forecast_model is not None:
-            self.forecast_model.apply_action(
-                action[:, 0] * self.fert_amount,
-                action[:, 1] * self.fert_amount,
-                action[:, 2] * self.fert_amount,
-                action[:, 3] * self.irrig_amount,
-            )
+        self._apply_action(action)
         self._run_model(self.action_interval)
 
         self.curr_ep_step += self.action_interval
@@ -163,7 +222,18 @@ class WofostEnv:
 
         return self.obs_buf, self.reward_buf, term, trunc, {}
 
-    def _run_model(self, num_days: int) -> None:
+    def _apply_action(self, action: torch.Tensor, include_forecast: bool = True) -> None:
+        amounts = (
+            action[:, 0] * self.fert_amount,
+            action[:, 1] * self.fert_amount,
+            action[:, 2] * self.fert_amount,
+            action[:, 3] * self.irrig_amount,
+        )
+        self.model.apply_action(*amounts)
+        if include_forecast and self.forecast_model is not None:
+            self.forecast_model.apply_action(*amounts)
+
+    def _run_model(self, num_days: int, run_forecast: bool = True) -> None:
         self._weather_out = torch.empty(num_days, self.num_envs, len(self.weather_output), device=self.device)
 
         for i in range(num_days):
@@ -174,7 +244,7 @@ class WofostEnv:
             # Run the model and the forecasting model on the true data
             self.model.calc_rates(dates, self._drv)
             self.model.integrate(dates, 1.0)
-            if self.forecast_model_obs:
+            if run_forecast and self.forecast_model_obs:
                 forecast_vars = self.model.get_output(self.forecast_input_vars)
 
                 forecast_input = TensorDict(
@@ -185,6 +255,97 @@ class WofostEnv:
 
             self.curr_doy = self.curr_doy + 1
             self.np_curr_doy = self.np_curr_doy + 1
+
+    @staticmethod
+    def _clone_state(value):
+        if torch.is_tensor(value):
+            return value.detach().clone()
+        if isinstance(value, dict):
+            return {key: WofostEnv._clone_state(item) for key, item in value.items()}
+        if isinstance(value, list):
+            return [WofostEnv._clone_state(item) for item in value]
+        if isinstance(value, tuple):
+            return tuple(WofostEnv._clone_state(item) for item in value)
+        if isinstance(value, np.ndarray):
+            return value.copy()
+        return deepcopy(value)
+
+    def _snapshot_model(self, model):
+        return {
+            "state_rates": self._clone_state(model.get_state_rates()),
+            "submodels": [self._snapshot_model(submodel) for submodel in model.get_sub_models()],
+        }
+
+    def _restore_model(self, model, snapshot) -> None:
+        model.set_state_rates(self._clone_state(snapshot["state_rates"]))
+        for submodel, sub_snapshot in zip(model.get_sub_models(), snapshot["submodels"]):
+            self._restore_model(submodel, sub_snapshot)
+
+    def _snapshot_state(self) -> dict:
+        return {
+            "model": self._snapshot_model(self.model),
+            "forecast_model": self._snapshot_model(self.forecast_model) if self.forecast_model is not None else None,
+            "curr_ep_step": self.curr_ep_step.detach().clone(),
+            "curr_doy": self.curr_doy.detach().clone(),
+            "np_curr_doy": self.np_curr_doy.copy(),
+            "curr_yield": self._curr_yield.detach().clone(),
+            "weather_out": self._clone_state(self._weather_out),
+            "drv": self._clone_state(self._drv),
+        }
+
+    def _restore_state(self, snapshot: dict) -> None:
+        self._restore_model(self.model, snapshot["model"])
+        if self.forecast_model is not None and snapshot["forecast_model"] is not None:
+            self._restore_model(self.forecast_model, snapshot["forecast_model"])
+        self.curr_ep_step = snapshot["curr_ep_step"].clone()
+        self.curr_doy = snapshot["curr_doy"].clone()
+        self.np_curr_doy = snapshot["np_curr_doy"].copy()
+        self._curr_yield = snapshot["curr_yield"].clone()
+        self._weather_out = self._clone_state(snapshot["weather_out"])
+        self._drv = self._clone_state(snapshot["drv"])
+
+    def _sample_random_action(self) -> torch.Tensor:
+        if isinstance(self.single_action_space, gym.spaces.Discrete):
+            action = torch.randint(
+                int(self._nvec.sum().item()),
+                (self.num_envs,),
+                device=self.device,
+                dtype=torch.long,
+            )
+            return self._decode_discrete_action(action, self._nvec)
+        if isinstance(self.single_action_space, gym.spaces.MultiDiscrete):
+            return torch.stack(
+                [torch.randint(int(n), (self.num_envs,), device=self.device, dtype=torch.long) for n in self._nvec],
+                dim=1,
+            )
+        if isinstance(self.single_action_space, gym.spaces.Box):
+            return torch.rand((self.num_envs, self._nvec.numel()), device=self.device)
+        raise NotImplementedError(f"Unsupported action space: {self.single_action_space}")
+
+    def _simulate_to_end(self, action: torch.Tensor) -> torch.Tensor:
+        self._apply_action(action, include_forecast=False)
+        self._run_model(self.action_interval, run_forecast=False)
+        self.curr_ep_step += self.action_interval
+        remaining_days = max(int(self.max_ep_len - self.curr_ep_step.max().item()), 0)
+        if remaining_days:
+            self._run_model(remaining_days, run_forecast=False)
+        return self.model.get_output(va=["WSO"]).squeeze(-1).detach().clone()
+
+    def _rollout_model(self, current_action: torch.Tensor) -> torch.Tensor:
+        if self.rollout_type != "random":
+            raise NotImplementedError(f"Unsupported rollout type: {self.rollout_type}")
+
+        snapshot = self._snapshot_state()
+        try:
+            current_yield = self._simulate_to_end(current_action)
+            random_yields = []
+            for _ in range(self.rollout_k):
+                self._restore_state(snapshot)
+                random_yields.append(self._simulate_to_end(self._sample_random_action()))
+            best_random_yield = torch.stack(random_yields).max(dim=0).values
+            return (best_random_yield - current_yield).clamp(min=0.0)
+        finally:
+            self._restore_state(snapshot)
 
     def _get_obs(self) -> torch.Tensor:
         """Get the observations including the crop state, past weather, future weather,
@@ -277,12 +438,12 @@ class WofostEnv:
             return (
                 (self.model.get_output(va=["WSO"]).squeeze() - self._curr_yield).clamp(min=0.0) - self._drv.WSODIFF
             ) / 1000
-        if self.reward_model == "diffcost":
+        if self.reward_model in ("diffcost", "diffcost_rollout"):
             max_val = 4
             cirricula = torch.floor_divide(self._resets, 5).clamp(max=max_val)
             alpha = 100  # * (cirricula / max_val)
             beta = 5  # * (cirricula / max_val)
-            return (
+            reward = (
                 (
                     (1 * (self.model.get_output(va=["WSO"]).squeeze() - self._curr_yield)).clamp(min=0.0)
                     - self._drv.WSODIFF
@@ -290,6 +451,9 @@ class WofostEnv:
                 - alpha * action[:, 0:3].sum(dim=1)
                 - beta * action[:, -1:].sum(dim=1)
             ) / 100
+            if self.reward_model == "diffcost_rollout":
+                reward = reward + self.rollout_scale * self._rollout_advantage / 100
+            return reward
         return torch.zeros((self.num_envs,), device=self.device)
 
     def _get_dones(self) -> tuple[torch.Tensor, torch.Tensor]:
@@ -484,10 +648,76 @@ class WofostEnv:
             num_models=self.num_envs,
         )
 
-    def _get_baseline_yield(self) -> None:
-        """Compute the baseline yield (WSO) for use in the reward function during learning."""
+    def _baseline_metadata(self) -> dict:
+        return {
+            "cache_version": _BASELINE_CACHE_VERSION,
+            "weather_provider": f"{type(self.inputdataprovider).__module__}.{type(self.inputdataprovider).__qualname__}",
+            "latitude": self.latitude,
+            "longitude": self.longitude,
+            "start_day": self.start_day,
+            "start_month": self.start_month,
+            "year_range": list(self.year_range),
+            "max_ep_len": self.max_ep_len,
+            "model": _model_cache_metadata(self.model),
+        }
 
-        # Build all the dates
+    def _baseline_cache_location(self) -> Path:
+        return _BASELINE_CACHE_DIR / f"lat_{self.latitude:.6f}_lon_{self.longitude:.6f}"
+
+    def _assign_baseline(self, wso: torch.Tensor, wso_diff: torch.Tensor) -> None:
+        expected_shape = tuple(self.inputdataprovider.store.batch_size)
+        if tuple(wso.shape) != expected_shape or tuple(wso_diff.shape) != expected_shape:
+            raise ValueError(
+                f"Baseline tensor shape mismatch: expected {expected_shape}, "
+                f"got WSO={tuple(wso.shape)}, WSODIFF={tuple(wso_diff.shape)}"
+            )
+        self.inputdataprovider.store["WSO"] = wso.to(self.device)
+        self.inputdataprovider.store["WSODIFF"] = wso_diff.to(self.device)
+
+    def _load_baseline_cache(self, metadata: dict) -> tuple[torch.Tensor, torch.Tensor] | None:
+        cache_dir = self._baseline_cache_location()
+        if not cache_dir.is_dir():
+            return None
+        expected_hash = _metadata_hash(metadata)
+        candidates = sorted(cache_dir.glob("*.pt"), key=lambda path: path.name != f"{expected_hash}.pt")
+        for path in candidates:
+            try:
+                try:
+                    payload = torch.load(path, map_location="cpu", weights_only=True)
+                except TypeError:
+                    payload = torch.load(path, map_location="cpu")
+                if payload.get("metadata") != metadata:
+                    continue
+                wso = payload["WSO"]
+                wso_diff = payload["WSODIFF"]
+                self._assign_baseline(wso, wso_diff)
+                return wso, wso_diff
+            except (OSError, RuntimeError, KeyError, TypeError, ValueError, AttributeError):
+                continue
+        return None
+
+    def _save_baseline_cache(self, metadata: dict, wso: torch.Tensor, wso_diff: torch.Tensor) -> None:
+        cache_dir = self._baseline_cache_location()
+        cache_dir.mkdir(parents=True, exist_ok=True)
+        path = cache_dir / f"{_metadata_hash(metadata)}.pt"
+        payload = {
+            "metadata": metadata,
+            "WSO": wso.detach().cpu(),
+            "WSODIFF": wso_diff.detach().cpu(),
+        }
+        temporary_path = None
+        try:
+            with tempfile.NamedTemporaryFile(dir=cache_dir, prefix=".baseline-", suffix=".tmp", delete=False) as handle:
+                temporary_path = Path(handle.name)
+            torch.save(payload, temporary_path)
+            os.replace(temporary_path, path)
+        finally:
+            if temporary_path is not None and temporary_path.exists():
+                temporary_path.unlink()
+
+    def _get_baseline_yield(self) -> None:
+        """Load or compute the baseline yield (WSO) for the reward function."""
+
         step = 1 if self.year_range[1] >= self.year_range[0] else -1
         years = np.arange(self.year_range[0], self.year_range[1] + step, step)
         chosen_years = np.tile(years, int(np.ceil(self.num_envs / len(years))))[: self.num_envs]
@@ -502,6 +732,11 @@ class WofostEnv:
         inds = torch.ones(size=(self.num_envs,), device=self.device, dtype=torch.bool)
         self.model.reset(inds)
         self.inputdataprovider.reset(start_dates, inds)
+        metadata = self._baseline_metadata()
+        if self._load_baseline_cache(metadata) is not None:
+            self.model.reset(inds)
+            return
+
         wso = torch.zeros(size=self.inputdataprovider.store.batch_size, device=self.device)
 
         # Generate all necessary WSO data and save to inputdataprovider
@@ -518,7 +753,7 @@ class WofostEnv:
             curr_doy = curr_doy + 1
             np_curr_doy = np_curr_doy + 1
         wso_diff = torch.diff(wso, prepend=torch.tensor([0], device=self.device), dim=0).clamp(min=0.0)
-        self.inputdataprovider.store["WSO"] = wso
-        self.inputdataprovider.store["WSODIFF"] = wso_diff
+        self._assign_baseline(wso, wso_diff)
+        self._save_baseline_cache(metadata, wso, wso_diff)
 
         self.model.reset(inds)

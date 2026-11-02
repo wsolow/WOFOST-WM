@@ -287,6 +287,10 @@ class EnvCfg:
     forecast_model_obs: str | None = None
     forecast_model_len: int | None = None
     reward_model: str | None = None  # diffcost, diff
+    rollout: bool | None = False
+    rollout_type: str | None = None
+    rollout_k: int | None = None
+    rollout_scale: float | None = None
 
 
 @dataclass
