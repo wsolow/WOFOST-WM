@@ -13,6 +13,7 @@ discrete_rsl_rl/
 
 **.pt
 _experiments/
+_experiments_old/
 
 .ruff_cache/
 
