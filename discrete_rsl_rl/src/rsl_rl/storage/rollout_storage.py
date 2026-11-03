@@ -54,7 +54,13 @@ class RolloutStorage:
             device=self.device,
         )
         self.rewards = torch.zeros(num_transitions_per_env, num_envs, 1, device=self.device)
-        self.actions = torch.zeros(num_transitions_per_env, num_envs, *actions_shape, device=self.device, dtype=torch.long if action_type == "multi_discrete" else torch.float)
+        self.actions = torch.zeros(
+            num_transitions_per_env,
+            num_envs,
+            *actions_shape,
+            device=self.device,
+            dtype=torch.long if action_type == "multi_discrete" else torch.float,
+        )
 
         self.dones = torch.zeros(num_transitions_per_env, num_envs, 1, device=self.device).byte()
 
@@ -75,7 +81,9 @@ class RolloutStorage:
                 if logits_shape is None:
                     raise ValueError("logits_shape must be provided for multi_discrete action_type")
                 self.mu = torch.zeros(num_transitions_per_env, num_envs, *logits_shape, device=self.device)
-                self.sigma = torch.zeros(num_transitions_per_env, num_envs, *logits_shape, device=self.device)  # kept for API compatibility
+                self.sigma = torch.zeros(
+                    num_transitions_per_env, num_envs, *logits_shape, device=self.device
+                )  # kept for API compatibility
 
         # For RNN networks
         self.saved_hidden_states_a = None

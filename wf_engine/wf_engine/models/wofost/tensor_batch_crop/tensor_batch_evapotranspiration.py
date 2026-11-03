@@ -11,6 +11,7 @@ from wf_engine.models.base_model import BatchTensorModel
 from wf_engine.models.states_rates import (
     ParamTemplate,
     RatesTemplate,
+    StatesTemplate,
     Tensor,
     TensorBatchAfgenTrait,
     VariableKiosk,
@@ -66,6 +67,9 @@ class EvapotranspirationCO2_TensorBatch(BatchTensorModel):
         CO2 = Tensor(-99.0)
         CO2TRATB = TensorBatchAfgenTrait()
 
+    class StateVariables(StatesTemplate):
+        pass
+
     class RateVariables(RatesTemplate):
         EVWMX = Tensor(-99.0)
         EVSMX = Tensor(-99.0)
@@ -94,6 +98,8 @@ class EvapotranspirationCO2_TensorBatch(BatchTensorModel):
             publish=["TRA", "EVWMX", "EVSMX", "RFTRA", "RFOS", "RFWS"],
             device=self.device,
         )
+
+        self.states = self.StateVariables(num_models=self.num_models, kiosk=self.kiosk)
 
         self._IDOST = torch.zeros((self.num_models,)).to(self.device)
         self._IDWST = torch.zeros((self.num_models,)).to(self.device)

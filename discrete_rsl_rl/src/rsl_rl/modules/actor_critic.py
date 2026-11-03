@@ -72,9 +72,9 @@ class ActorCritic(nn.Module):
             elif isinstance(num_actions, tuple):
                 self.num_actions_list = list(num_actions)
             else:
-                assert isinstance(num_actions, list), (
-                    "For multi_discrete action_type, num_actions must be int/tuple (automatically converted here in list) or list"
-                )
+                assert isinstance(
+                    num_actions, list
+                ), "For multi_discrete action_type, num_actions must be int/tuple (automatically converted here in list) or list"
                 self.num_actions_list = num_actions
             self.num_branches = len(self.num_actions_list)
             actor_output_dim = int(sum(self.num_actions_list))  # we will output logits concatenated

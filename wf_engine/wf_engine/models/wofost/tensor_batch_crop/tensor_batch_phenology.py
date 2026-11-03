@@ -128,10 +128,8 @@ class Vernalisation_TensorBatch(BatchTensorModel):
         Get extra states
         """
         return {
-            "_force_vernalisation",
-            self._force_vernalisation,
-            "_IS_VERNALIZED",
-            self._IS_VERNALIZED,
+            "_force_vernalisation": self._force_vernalisation,
+            "_IS_VERNALIZED": self._IS_VERNALIZED,
         }
 
     def set_model_specific_params(self, k: str, v: torch.Tensor) -> None:

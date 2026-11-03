@@ -10,6 +10,7 @@ from wf_engine.inputs.input_providers import DFTensorWeatherDataContainer
 from wf_engine.models.base_model import BatchTensorModel
 from wf_engine.models.states_rates import (
     ParamTemplate,
+    RatesTemplate,
     StatesTemplate,
     Tensor,
     TensorBatchAfgenTrait,
@@ -42,6 +43,9 @@ class Partitioning_NPK_TensorBatch(BatchTensorModel):
         FS = Tensor(-99.0)
         FO = Tensor(-99.0)
 
+    class RateVariables(RatesTemplate):
+        pass
+
     def __init__(
         self,
         day: date,
@@ -72,6 +76,8 @@ class Partitioning_NPK_TensorBatch(BatchTensorModel):
             FO=FO,
             device=self.device,
         )
+
+        self.rates = self.RateVariables(num_models=self.num_models, kiosk=self.kiosk)
 
     def calc_rates(self, day: date, drv: DFTensorWeatherDataContainer, _emerging: torch.Tensor) -> None:
         """Return partitioning factors based on current DVS."""
@@ -150,7 +156,7 @@ class Partitioning_NPK_TensorBatch(BatchTensorModel):
         """
         Get extra states
         """
-        return {"_THRESHOLD_N_FLAG", self._THRESHOLD_N_FLAG, "_THRESHOLD_N", self._THRESHOLD_N}
+        return {"_THRESHOLD_N_FLAG": self._THRESHOLD_N_FLAG, "_THRESHOLD_N": self._THRESHOLD_N}
 
     def set_model_specific_params(self, k: str, v: torch.Tensor) -> None:
         """

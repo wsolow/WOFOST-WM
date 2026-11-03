@@ -96,6 +96,7 @@ class Model:
         if va is None or len(va) == 0:
             for s in self.states._find_valid_variables():
                 output_vars.append(getattr(self.states, s))
+
             for r in self.rates._find_valid_variables():
                 output_vars.append(getattr(self.rates, r))
         else:

@@ -53,7 +53,8 @@ def merge_env_configs(base: DictConfig, overrides: DictConfig):
         return d
 
     overrides = remove_none(overrides)
-    return OmegaConf.merge(base, overrides)
+    merged = OmegaConf.merge(base, overrides)
+    return merged
 
 
 @dataclass
@@ -287,7 +288,7 @@ class EnvCfg:
     forecast_model_obs: str | None = None
     forecast_model_len: int | None = None
     reward_model: str | None = None  # diffcost, diff
-    rollout: bool | None = False
+    rollout: bool | None = None
     rollout_type: str | None = None
     rollout_k: int | None = None
     rollout_scale: float | None = None

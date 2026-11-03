@@ -1,7 +1,4 @@
-import hashlib
-import json
 import os
-import tempfile
 from collections import deque
 from copy import deepcopy
 from pathlib import Path
@@ -16,60 +13,13 @@ from wf_engine.inputs.nasapower import TensorNASAPowerWeatherDataProvider
 from wf_engine.models.states_rates import VariableKiosk
 from wf_engine.util import get_models
 
-_BASELINE_CACHE_VERSION = 1
-_BASELINE_CACHE_DIR = Path(__file__).resolve().parents[1] / ".cache" / "baseline_yield"
-
-
-def _canonicalize(value):
-    if torch.is_tensor(value):
-        return {
-            "type": "torch.Tensor",
-            "dtype": str(value.dtype),
-            "shape": list(value.shape),
-            "values": value.detach().cpu().tolist(),
-        }
-    if isinstance(value, np.ndarray):
-        return {
-            "type": "numpy.ndarray",
-            "dtype": str(value.dtype),
-            "shape": list(value.shape),
-            "values": value.tolist(),
-        }
-    if isinstance(value, dict):
-        return {str(key): _canonicalize(value[key]) for key in sorted(value, key=str)}
-    if isinstance(value, (list, tuple)):
-        return [_canonicalize(item) for item in value]
-    if isinstance(value, (str, int, float, bool)) or value is None:
-        return value
-    if all(hasattr(value, name) for name in ("x_list", "y_list", "slopes")):
-        return {
-            "type": f"{type(value).__module__}.{type(value).__qualname__}",
-            "x_list": _canonicalize(value.x_list),
-            "y_list": _canonicalize(value.y_list),
-            "slopes": _canonicalize(value.slopes),
-        }
-    if hasattr(value, "__dict__"):
-        return {
-            "type": f"{type(value).__module__}.{type(value).__qualname__}",
-            "attributes": _canonicalize(vars(value)),
-        }
-    return {"type": f"{type(value).__module__}.{type(value).__qualname__}", "value": repr(value)}
-
-
-def _model_cache_metadata(model):
-    return {
-        "class": f"{type(model).__module__}.{type(model).__qualname__}",
-        "parameters": {
-            str(key): _canonicalize(value)
-            for key, value in sorted(model.get_params().items(), key=lambda item: str(item[0]))
-        },
-        "submodels": [_model_cache_metadata(submodel) for submodel in model.get_sub_models()],
-    }
-
-
-def _metadata_hash(metadata: dict) -> str:
-    encoded = json.dumps(metadata, sort_keys=True, separators=(",", ":")).encode()
-    return hashlib.sha256(encoded).hexdigest()
+from wf_gym.envs.util import (
+    _BASELINE_CACHE_VERSION,
+    _assign_baseline,
+    _load_baseline_cache,
+    _model_cache_metadata,
+    _save_baseline_cache,
+)
 
 
 class WofostEnv:
@@ -329,6 +279,7 @@ class WofostEnv:
         return self.model.get_output(va=["WSO"]).squeeze(-1).detach().clone()
 
     def _rollout_model(self, current_action: torch.Tensor) -> torch.Tensor:
+        print(f"Rolling out model: {self.curr_ep_step[0].item()}")
         if self.rollout_type != "random":
             raise NotImplementedError(f"Unsupported rollout type: {self.rollout_type}")
 
@@ -658,60 +609,6 @@ class WofostEnv:
             "model": _model_cache_metadata(self.model),
         }
 
-    def _baseline_cache_location(self) -> Path:
-        return _BASELINE_CACHE_DIR / f"lat_{self.latitude:.6f}_lon_{self.longitude:.6f}"
-
-    def _assign_baseline(self, wso: torch.Tensor, wso_diff: torch.Tensor) -> None:
-        expected_shape = tuple(self.inputdataprovider.store.batch_size)
-        if tuple(wso.shape) != expected_shape or tuple(wso_diff.shape) != expected_shape:
-            raise ValueError(
-                f"Baseline tensor shape mismatch: expected {expected_shape}, "
-                f"got WSO={tuple(wso.shape)}, WSODIFF={tuple(wso_diff.shape)}"
-            )
-        self.inputdataprovider.store["WSO"] = wso.to(self.device)
-        self.inputdataprovider.store["WSODIFF"] = wso_diff.to(self.device)
-
-    def _load_baseline_cache(self, metadata: dict) -> tuple[torch.Tensor, torch.Tensor] | None:
-        cache_dir = self._baseline_cache_location()
-        if not cache_dir.is_dir():
-            return None
-        expected_hash = _metadata_hash(metadata)
-        candidates = sorted(cache_dir.glob("*.pt"), key=lambda path: path.name != f"{expected_hash}.pt")
-        for path in candidates:
-            try:
-                try:
-                    payload = torch.load(path, map_location="cpu", weights_only=True)
-                except TypeError:
-                    payload = torch.load(path, map_location="cpu")
-                if payload.get("metadata") != metadata:
-                    continue
-                wso = payload["WSO"]
-                wso_diff = payload["WSODIFF"]
-                self._assign_baseline(wso, wso_diff)
-                return wso, wso_diff
-            except (OSError, RuntimeError, KeyError, TypeError, ValueError, AttributeError):
-                continue
-        return None
-
-    def _save_baseline_cache(self, metadata: dict, wso: torch.Tensor, wso_diff: torch.Tensor) -> None:
-        cache_dir = self._baseline_cache_location()
-        cache_dir.mkdir(parents=True, exist_ok=True)
-        path = cache_dir / f"{_metadata_hash(metadata)}.pt"
-        payload = {
-            "metadata": metadata,
-            "WSO": wso.detach().cpu(),
-            "WSODIFF": wso_diff.detach().cpu(),
-        }
-        temporary_path = None
-        try:
-            with tempfile.NamedTemporaryFile(dir=cache_dir, prefix=".baseline-", suffix=".tmp", delete=False) as handle:
-                temporary_path = Path(handle.name)
-            torch.save(payload, temporary_path)
-            os.replace(temporary_path, path)
-        finally:
-            if temporary_path is not None and temporary_path.exists():
-                temporary_path.unlink()
-
     def _get_baseline_yield(self) -> None:
         """Load or compute the baseline yield (WSO) for the reward function."""
 
@@ -730,10 +627,15 @@ class WofostEnv:
         self.model.reset(inds)
         self.inputdataprovider.reset(start_dates, inds)
         metadata = self._baseline_metadata()
-        if self._load_baseline_cache(metadata) is not None:
+        if (
+            _load_baseline_cache(metadata, self.inputdataprovider, self.latitude, self.longitude, self.device)
+            is not None
+        ):
+            print("[INFO][WofostEnv] baseline yield found, loading...")
             self.model.reset(inds)
             return
 
+        print("[INFO][WofostEnv] No baseline yield found, computing...")
         wso = torch.zeros(size=self.inputdataprovider.store.batch_size, device=self.device)
 
         # Generate all necessary WSO data and save to inputdataprovider
@@ -750,7 +652,7 @@ class WofostEnv:
             curr_doy = curr_doy + 1
             np_curr_doy = np_curr_doy + 1
         wso_diff = torch.diff(wso, prepend=torch.tensor([0], device=self.device), dim=0).clamp(min=0.0)
-        self._assign_baseline(wso, wso_diff)
-        self._save_baseline_cache(metadata, wso, wso_diff)
+        _assign_baseline(wso, wso_diff, self.inputdataprovider, self.device)
+        _save_baseline_cache(metadata, wso, wso_diff, self.latitude, self.longitude)
 
         self.model.reset(inds)

@@ -34,8 +34,9 @@ def main():
     log_dir = f"{args.log_dir}/{datetime.now().strftime('%Y%m%d_%H%M%S')}"
 
     env = build_env(args.env_config, override_config, log_dir)
-
+    print("[INFO][RL] Built environment")
     runner = build_runner(env, args.rl_config, log_dir=log_dir, device=args.device)
+    print("[INFO][RL] Built runner. Starting training...")
     runner.learn(num_learning_iterations=args.num_iterations)
 
     # Delete all the other model checkpoints after evaluating

@@ -12,6 +12,7 @@ from wf_engine.models.base_model import BatchTensorModel
 from wf_engine.models.states_rates import (
     ParamTemplate,
     RatesTemplate,
+    StatesTemplate,
     Tensor,
     TensorBatchAfgenTrait,
     VariableKiosk,
@@ -43,6 +44,9 @@ class NPK_Stress_TensorBatch(BatchTensorModel):
         KRESIDST = Tensor(-99.0)
         NLUE_NPK = Tensor(-99.0)
 
+    class StateVariables(StatesTemplate):
+        pass
+
     class RateVariables(RatesTemplate):
         NNI = Tensor(-99.0)
         PNI = Tensor(-99.0)
@@ -61,6 +65,7 @@ class NPK_Stress_TensorBatch(BatchTensorModel):
         self.num_models = num_models
         super().__init__(day, kiosk, parvalues, device, num_models=self.num_models)
 
+        self.states = self.StateVariables(num_models=self.num_models, kiosk=self.kiosk)
         self.rates = self.RateVariables(
             num_models=self.num_models, kiosk=self.kiosk, publish=["NPKI", "NNI"], device=self.device
         )

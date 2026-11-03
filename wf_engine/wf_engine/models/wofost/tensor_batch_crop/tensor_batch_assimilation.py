@@ -11,6 +11,7 @@ from wf_engine.inputs.weather_util import astro_torch
 from wf_engine.models.base_model import BatchTensorModel
 from wf_engine.models.states_rates import (
     ParamTemplate,
+    RatesTemplate,
     StatesTemplate,
     Tensor,
     TensorBatchAfgenTrait,
@@ -177,6 +178,9 @@ class WOFOST_Assimilation_TensorBatch(BatchTensorModel):
     class StateVariables(StatesTemplate):
         PGASS = Tensor(-99.0)
 
+    class RateVariables(RatesTemplate):
+        pass
+
     def __init__(
         self,
         day: date,
@@ -191,6 +195,7 @@ class WOFOST_Assimilation_TensorBatch(BatchTensorModel):
         self._TMNSAV = torch.zeros((self.num_models, 7)).to(self.device)
 
         self.states = self.StateVariables(num_models=self.num_models, kiosk=self.kiosk, publish=["PGASS"], PGASS=0)
+        self.rates = self.RateVariables(num_models=self.num_models, kiosk=self.kiosk)
 
         self.XGAUSS = torch.as_tensor([[0.1127017], [0.5000000], [0.8872983]]).to(self.device)
         self.WGAUSS = torch.as_tensor([[0.2777778], [0.4444444], [0.2777778]]).to(self.device)
