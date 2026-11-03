@@ -197,11 +197,8 @@ class WofostEnv:
             action = self._decode_discrete_action(action, self._nvec)
         elif isinstance(self.single_action_space, gym.spaces.Box):
             action = torch.sigmoid(action)
-        print(self.rollout)
         if self.rollout:
-            print("rolling out...")
             self._rollout_advantage = self._rollout_model(action)
-            print(self._rollout_advantage)
         # Save current yield
         self._curr_yield = self.model.get_output(va=["WSO"]).squeeze(-1)
 

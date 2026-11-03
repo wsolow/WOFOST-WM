@@ -268,9 +268,9 @@ class WOFOST_TensorBatch(BatchTensorModel):
         else:
             output_vars = torch.empty(size=(self.num_models, len(va))).to(self.device)
             for i, v in enumerate(va):
-                if v in self.states.trait_names():
+                if v in self.states._valid_vars:
                     output_vars[:, i] = getattr(self.states, v)
-                elif v in self.rates.trait_names():
+                elif v in self.rates._valid_vars:
                     output_vars[:, i] = getattr(self.rates, v)
                 elif v in self.kiosk:
                     output_vars[:, i] = getattr(self.kiosk, v)
