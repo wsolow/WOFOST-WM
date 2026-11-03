@@ -9,7 +9,6 @@
 
 tests/
 test/
-discrete_rsl_rl/
 
 **.pt
 _experiments/
