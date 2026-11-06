@@ -15,6 +15,8 @@ Means across seeds in the same folder are written to ``domain_eval.csv`` in ``--
 
 import argparse
 import csv
+import json
+import math
 from pathlib import Path
 
 import numpy as np
@@ -54,13 +56,13 @@ def domain_overrides(crop_dir: Path, stfm: str, evaluation: str):
     raise ValueError(f"Unknown evaluation {evaluation!r}")
 
 
-def _mean(results: list[list[float]]) -> tuple[float, float, int]:
+def _mean(results: list[list[float]]) -> tuple[float, float, float, float, int]:
     arr = np.asarray(results, dtype=float)
     if arr.size == 0:
-        return float("nan"), float("nan"), 0
+        return float("nan"), float("nan"), float("nan"), float("nan"), 0
     mean = np.nanmean(arr, axis=0)
     n_ok = int(np.isfinite(arr[:, 0]).sum())
-    return float(mean[0]), float(mean[1]), n_ok
+    return float(mean[0]), float(mean[1]), float(mean[2]), float(mean[3]), n_ok
 
 
 def _fmt(value) -> str:
@@ -82,7 +84,13 @@ _VALUE_PAD = 8
 
 
 def _is_value_column(header: str) -> bool:
-    return header == "reward" or header.endswith("max_yield") or header.endswith("_reward")
+    return (
+        header == "reward"
+        or header.endswith("max_yield")
+        or header.endswith("_reward")
+        or header.endswith("_n_applied")
+        or header.endswith("_w_applied")
+    )
 
 
 def _write_table(writer, rows: list[list[str]]) -> None:
@@ -123,21 +131,40 @@ def evaluate_domains(groups: dict[str, list[str]], crop_dir: Path, args) -> dict
                 override = domain_overrides(crop_dir, stfm, evaluation)
             except ValueError as exc:
                 print(f"[ERROR][EVAL] {parent} {evaluation}: {exc}")
-                by_eval[evaluation] = [[float("nan"), float("nan")] for _ in runs]
+                by_eval[evaluation] = [[float("nan")] * 4 for _ in runs]
                 continue
             by_eval[evaluation] = evaluate_many(runs, checkpoints, args, override)
 
         record = {"runs": []}
         for evaluation in EVALUATIONS:
-            max_yield, reward, n_ok = _mean(by_eval[evaluation])
-            record[evaluation] = {"max_yield": max_yield, "reward": reward, "n": n_ok}
-            print(f"  {evaluation:8} [{_fmt(max_yield)}, {_fmt(reward)}] (n={n_ok}/{len(runs)})")
+            max_yield, reward, n_applied, w_applied, n_ok = _mean(by_eval[evaluation])
+            record[evaluation] = {
+                "max_yield": max_yield,
+                "reward": reward,
+                "n_applied": n_applied,
+                "w_applied": w_applied,
+                "n": n_ok,
+            }
+            print(
+                f"  {evaluation:8} "
+                f"[yield={_fmt(max_yield)}, reward={_fmt(reward)}, "
+                f"n_applied={_fmt(n_applied)}, w_applied={_fmt(w_applied)}] "
+                f"(n={n_ok}/{len(runs)})"
+            )
         for index, run in enumerate(runs):
             record["runs"].append(
                 {
                     "log_dir": run,
                     "checkpoint": checkpoints[index],
-                    **{evaluation: by_eval[evaluation][index] for evaluation in EVALUATIONS},
+                    **{
+                        evaluation: {
+                            "max_yield": float(by_eval[evaluation][index][0]),
+                            "reward": float(by_eval[evaluation][index][1]),
+                            "n_applied": float(by_eval[evaluation][index][2]),
+                            "w_applied": float(by_eval[evaluation][index][3]),
+                        }
+                        for evaluation in EVALUATIONS
+                    },
                 }
             )
         summary[parent] = record
@@ -158,13 +185,32 @@ def write_domain_csv(path: Path, summary: dict) -> None:
             "stfm",
             "base_max_yield",
             "base_reward",
+            "base_n_applied",
+            "base_w_applied",
             "mparams_max_yield",
             "mparams_reward",
+            "mparams_n_applied",
+            "mparams_w_applied",
             "mparams_fparams_max_yield",
             "mparams_fparams_reward",
+            "mparams_fparams_n_applied",
+            "mparams_fparams_w_applied",
         ]
     ]
-    runs = [["experiment", "variant", "stfm", "log_dir", "checkpoint", "evaluation", "max_yield", "reward"]]
+    runs = [
+        [
+            "experiment",
+            "variant",
+            "stfm",
+            "log_dir",
+            "checkpoint",
+            "evaluation",
+            "max_yield",
+            "reward",
+            "n_applied",
+            "w_applied",
+        ]
+    ]
     for experiment, variant, stfm, group in sorted(
         parsed, key=lambda item: (_sort_key(item[1], _VARIANT_ORDER), _sort_key(item[2], _STFM_ORDER), item[0])
     ):
@@ -175,15 +221,21 @@ def write_domain_csv(path: Path, summary: dict) -> None:
                 stfm,
                 _fmt(group["base"]["max_yield"]),
                 _fmt(group["base"]["reward"]),
+                _fmt(group["base"]["n_applied"]),
+                _fmt(group["base"]["w_applied"]),
                 _fmt(group["mparams"]["max_yield"]),
                 _fmt(group["mparams"]["reward"]),
+                _fmt(group["mparams"]["n_applied"]),
+                _fmt(group["mparams"]["w_applied"]),
                 _fmt(group["both"]["max_yield"]),
                 _fmt(group["both"]["reward"]),
+                _fmt(group["both"]["n_applied"]),
+                _fmt(group["both"]["w_applied"]),
             ]
         )
         for run in group["runs"]:
             for evaluation in EVALUATIONS:
-                max_yield, reward = run[evaluation]
+                result = run[evaluation]
                 runs.append(
                     [
                         experiment,
@@ -192,8 +244,10 @@ def write_domain_csv(path: Path, summary: dict) -> None:
                         run["log_dir"],
                         run["checkpoint"] or "",
                         evaluation,
-                        _fmt(max_yield),
-                        _fmt(reward),
+                        _fmt(result["max_yield"]),
+                        _fmt(result["reward"]),
+                        _fmt(result["n_applied"]),
+                        _fmt(result["w_applied"]),
                     ]
                 )
 
@@ -202,6 +256,34 @@ def write_domain_csv(path: Path, summary: dict) -> None:
         _write_table(writer, means)
         writer.writerow([])
         _write_table(writer, runs)
+
+
+def _json_value(value):
+    value = float(value)
+    return None if math.isnan(value) else value
+
+
+def _json_summary(summary: dict) -> dict:
+    """Convert NumPy/NaN values in the evaluation summary to JSON-safe values."""
+    result = {}
+    for parent, group in summary.items():
+        result[parent] = {
+            evaluation: {key: (_json_value(value) if key != "n" else int(value)) for key, value in values.items()}
+            for evaluation, values in group.items()
+            if evaluation != "runs"
+        }
+        result[parent]["runs"] = [
+            {
+                "log_dir": run["log_dir"],
+                "checkpoint": run["checkpoint"],
+                **{
+                    evaluation: {key: _json_value(value) for key, value in run[evaluation].items()}
+                    for evaluation in EVALUATIONS
+                },
+            }
+            for run in group["runs"]
+        ]
+    return result
 
 
 def main():
@@ -236,17 +318,24 @@ def main():
     print(f"[INFO][EVAL] Found {sum(len(runs) for runs in groups.values())} runs in {len(groups)} groups")
     summary = evaluate_domains(groups, crop_dir, args)
 
-    print("\n=== Domain evaluation: [max_yield, reward] ===")
+    print("\n=== Domain evaluation: [max_yield, reward, n_applied, w_applied] ===")
     for parent, group in summary.items():
         print(
-            f"{parent}: base [{_fmt(group['base']['max_yield'])}, {_fmt(group['base']['reward'])}]  "
-            f"mparams [{_fmt(group['mparams']['max_yield'])}, {_fmt(group['mparams']['reward'])}]  "
-            f"mparams+fparams [{_fmt(group['both']['max_yield'])}, {_fmt(group['both']['reward'])}]"
+            f"{parent}: "
+            f"base [{_fmt(group['base']['max_yield'])}, {_fmt(group['base']['reward'])}, "
+            f"{_fmt(group['base']['n_applied'])}, {_fmt(group['base']['w_applied'])}]  "
+            f"mparams [{_fmt(group['mparams']['max_yield'])}, {_fmt(group['mparams']['reward'])}, "
+            f"{_fmt(group['mparams']['n_applied'])}, {_fmt(group['mparams']['w_applied'])}]  "
+            f"mparams+fparams [{_fmt(group['both']['max_yield'])}, {_fmt(group['both']['reward'])}, "
+            f"{_fmt(group['both']['n_applied'])}, {_fmt(group['both']['w_applied'])}]"
         )
 
     destination = exp_dir / f"{args.fname}_domain_eval.csv"
     write_domain_csv(destination, summary)
     print(f"[INFO][EVAL] Wrote {destination}")
+    json_destination = destination.with_suffix(".json")
+    json_destination.write_text(json.dumps(_json_summary(summary), indent=2))
+    print(f"[INFO][EVAL] Wrote {json_destination}")
     return summary
 
 

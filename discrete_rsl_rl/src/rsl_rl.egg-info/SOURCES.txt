@@ -32,6 +32,3 @@ src/rsl_rl/utils/__init__.py
 src/rsl_rl/utils/neptune_utils.py
 src/rsl_rl/utils/utils.py
 src/rsl_rl/utils/wandb_utils.py
-tests/test_comparison_plot.py
-tests/test_evaluation.py
-tests/test_training.py

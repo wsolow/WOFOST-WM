@@ -16,7 +16,7 @@ train_cfg:
      resume_path: null
      run_name: ""
   policy:
-     class_name: "ActorCritic"
+     class_name: "ActorCriticRecurrent"
      activation: "elu"
      actor_hidden_dims: [128, 64]
      critic_hidden_dims: [128, 64]

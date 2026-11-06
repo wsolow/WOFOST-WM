@@ -1,40 +1,5 @@
-python3 -m rl.eval.eval_new_domain --exp_dir _experiments/daily/default/idaho_lag7/stfm/nitro --crop_dir _config/_crop_config/nitro_mod --fname nitro
-python3 -m rl.eval.eval_new_domain --exp_dir _experiments/daily/default/idaho_lag7/stfm/water --crop_dir _config/_crop_config/water_mod --fname water
+python3 -m rl.eval.eval_new_domain --exp_dir _experiments/daily/nitro_mod/idaho_lag0/base/nitro --crop_dir _config/_crop_config/mod_1 --fname mod_1
+python3 -m rl.eval.eval_new_domain --exp_dir _experiments/daily/nitro_mod/idaho_lag0/forecast/nitro --crop_dir _config/_crop_config/mod_1 --fname mod_1
+python3 -m rl.eval.eval_new_domain --exp_dir _experiments/daily/nitro_mod/idaho_lag0/stfm/nitro --crop_dir _config/_crop_config/nitro_mod --fname mod_1
 
 
-python3 -m rl.eval.eval_new_domain --exp_dir _experiments/daily/default/idaho_lag7/base/nitro --crop_dir _config/_crop_config/nitro_mod --fname nitro
-python3 -m rl.eval.eval_new_domain --exp_dir _experiments/daily/default/idaho_lag7/base/water --crop_dir _config/_crop_config/water_mod --fname water
-
-python3 -m rl.eval.eval_new_domain --exp_dir _experiments/daily/default/idaho_lag7/forecast/nitro --crop_dir _config/_crop_config/nitro_mod --fname nitro
-python3 -m rl.eval.eval_new_domain --exp_dir _experiments/daily/default/idaho_lag7/forecast/water --crop_dir _config/_crop_config/water_mod --fname water
-
-python3 -m rl.eval.eval_new_domain --exp_dir _experiments/daily/default/idaho_lag7/stfm_avg/nitro --crop_dir _config/_crop_config/nitro_mod --fname nitro
-python3 -m rl.eval.eval_new_domain --exp_dir _experiments/daily/default/idaho_lag7/stfm_avg/water --crop_dir _config/_crop_config/water_mod --fname water
-
-python3 -m rl.eval.eval_new_domain --exp_dir _experiments/daily/default/idaho_lag7/stfm_forecast/nitro --crop_dir _config/_crop_config/nitro_mod --fname nitro
-python3 -m rl.eval.eval_new_domain --exp_dir _experiments/daily/default/idaho_lag7/stfm_forecast/water --crop_dir _config/_crop_config/water_mod --fname water
-
-python3 -m rl.eval.eval_new_domain --exp_dir _experiments/daily/nitro_mod/idaho_lag0/base/nitro --crop_dir _config/_crop_config/nitro_mod --fname nitro
-python3 -m rl.eval.eval_new_domain --exp_dir _experiments/daily/nitro_mod/idaho_lag0/forecast/nitro --crop_dir _config/_crop_config/nitro_mod --fname nitro
-python3 -m rl.eval.eval_new_domain --exp_dir _experiments/daily/nitro_mod/idaho_lag0/stfm/nitro --crop_dir _config/_crop_config/nitro_mod --fname nitro
-python3 -m rl.eval.eval_new_domain --exp_dir _experiments/daily/nitro_mod/idaho_lag0/stfm_avg/nitro --crop_dir _config/_crop_config/nitro_mod --fname nitro
-python3 -m rl.eval.eval_new_domain --exp_dir _experiments/daily/nitro_mod/idaho_lag0/stfm_forecast/nitro --crop_dir _config/_crop_config/nitro_mod --fname nitro
-
-python3 -m rl.eval.eval_new_domain --exp_dir _experiments/daily/water_mod/idaho_lag0/base/water --crop_dir _config/_crop_config/water_mod --fname water
-python3 -m rl.eval.eval_new_domain --exp_dir _experiments/daily/water_mod/idaho_lag0/forecast/water --crop_dir _config/_crop_config/water_mod --fname water
-python3 -m rl.eval.eval_new_domain --exp_dir _experiments/daily/water_mod/idaho_lag0/stfm/water --crop_dir _config/_crop_config/water_mod --fname water
-python3 -m rl.eval.eval_new_domain --exp_dir _experiments/daily/water_mod/idaho_lag0/stfm_avg/water --crop_dir _config/_crop_config/water_mod --fname water
-python3 -m rl.eval.eval_new_domain --exp_dir _experiments/daily/water_mod/idaho_lag0/stfm_forecast/water --crop_dir _config/_crop_config/water_mod --fname water
-
-
-python3 -m rl.eval.eval_new_domain --exp_dir _experiments/daily/nitro_mod/idaho_lag7/base/nitro --crop_dir _config/_crop_config/nitro_mod --fname nitro
-python3 -m rl.eval.eval_new_domain --exp_dir _experiments/daily/nitro_mod/idaho_lag7/forecast/nitro --crop_dir _config/_crop_config/nitro_mod --fname nitro
-python3 -m rl.eval.eval_new_domain --exp_dir _experiments/daily/nitro_mod/idaho_lag7/stfm/nitro --crop_dir _config/_crop_config/nitro_mod --fname nitro
-python3 -m rl.eval.eval_new_domain --exp_dir _experiments/daily/nitro_mod/idaho_lag7/stfm_avg/nitro --crop_dir _config/_crop_config/nitro_mod --fname nitro
-python3 -m rl.eval.eval_new_domain --exp_dir _experiments/daily/nitro_mod/idaho_lag7/stfm_forecast/nitro --crop_dir _config/_crop_config/nitro_mod --fname nitro
-
-python3 -m rl.eval.eval_new_domain --exp_dir _experiments/daily/water_mod/idaho_lag7/base/water --crop_dir _config/_crop_config/water_mod --fname water
-python3 -m rl.eval.eval_new_domain --exp_dir _experiments/daily/water_mod/idaho_lag7/forecast/water --crop_dir _config/_crop_config/water_mod --fname water
-python3 -m rl.eval.eval_new_domain --exp_dir _experiments/daily/water_mod/idaho_lag7/stfm/water --crop_dir _config/_crop_config/water_mod --fname water
-python3 -m rl.eval.eval_new_domain --exp_dir _experiments/daily/water_mod/idaho_lag7/stfm_avg/water --crop_dir _config/_crop_config/water_mod --fname water
-python3 -m rl.eval.eval_new_domain --exp_dir _experiments/daily/water_mod/idaho_lag7/stfm_forecast/water --crop_dir _config/_crop_config/water_mod --fname water
