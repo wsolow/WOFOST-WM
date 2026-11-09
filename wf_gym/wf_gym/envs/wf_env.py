@@ -311,7 +311,8 @@ class WofostEnv:
             elif self.past_weather == "avg":
                 weather_output = self._weather_out.mean(dim=0)
             elif self.past_weather == "all":
-                weather_output = self._weather_out.reshape(self.num_envs, -1)
+                # (days, envs, vars) -> (envs, days * vars); permute keeps each env's own values
+                weather_output = self._weather_out.permute(1, 0, 2).reshape(self.num_envs, -1)
 
         # Get the future weather
         future_weather_out = None
@@ -347,6 +348,10 @@ class WofostEnv:
             forecast_out = torch.empty(
                 size=(self.forecast_model_len, self.num_envs, len(self.forecast_model_output)), device=self.device
             )
+            # Today's action was already applied to the forecast model in _run_model; roll out
+            # the look-ahead with no further fertilization/irrigation. State is restored below.
+            no_action = torch.zeros(self.num_envs, device=self.device)
+            self.forecast_model.apply_action(no_action, no_action, no_action, no_action)
             for i in range(self.forecast_model_len):
                 drv = self.inputdataprovider(future_doy)
                 dates = self.start_dates + self.np_curr_doy
@@ -364,13 +369,13 @@ class WofostEnv:
             if self.weather_forecast == "avg":
                 future_weather_out = future_weather_out.mean(dim=0)
             elif self.weather_forecast == "all":
-                future_weather_out = future_weather_out.reshape(self.num_envs, -1)
+                future_weather_out = future_weather_out.permute(1, 0, 2).reshape(self.num_envs, -1)
             obs = torch.cat((obs, future_weather_out), dim=1).to(torch.float32)
         if forecast_out is not None:
             if self.forecast_model_obs == "avg":
                 forecast_out = forecast_out.mean(dim=0)
             elif self.forecast_model_obs == "all":
-                forecast_out = forecast_out.reshape(self.num_envs, -1)
+                forecast_out = forecast_out.permute(1, 0, 2).reshape(self.num_envs, -1)
             obs = torch.cat((obs, forecast_out), dim=1).to(torch.float32)
 
         if self.cfg.EnvConfig.normalize_obs:

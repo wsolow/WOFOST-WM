@@ -10,6 +10,9 @@ is evaluated three times:
 * new MParams + FParams: ``wheat.yaml`` plus the STFM file
   (``wheat_nitrogen.yaml``, ``wheat_phenology.yaml``, or ``wheat_waterbalance.yaml``)
 
+``--latitude`` / ``--longitude`` override ``WConfig`` (weather location) for all three
+evaluations; an omitted value keeps the trained run's setting.
+
 Means across seeds in the same folder are written to ``domain_eval.csv`` in ``--exp_dir``.
 """
 
@@ -41,18 +44,23 @@ def _section(path: Path, section: str):
     return OmegaConf.create({section: document[section]})
 
 
-def domain_overrides(crop_dir: Path, stfm: str, evaluation: str):
-    """Build the override config for one of the three evaluations."""
+def domain_overrides(crop_dir: Path, stfm: str, evaluation: str, latitude=None, longitude=None):
+    """Build the override config for one of the three evaluations.
+
+    When latitude/longitude are given, WConfig is overridden for every evaluation;
+    a None value keeps the trained run's value (merge_env_configs drops None).
+    """
+    weather = OmegaConf.create({"WConfig": {"latitude": latitude, "longitude": longitude}})
     if evaluation == "base":
-        return OmegaConf.create({})
+        return weather
     if stfm not in STFM:
         raise ValueError(f"No param file for stfm {stfm!r}")
     mparams = _section(crop_dir / "wheat.yaml", "MParams")
     if evaluation == "mparams":
-        return mparams
+        return OmegaConf.merge(mparams, weather)
     if evaluation == "both":
         fparams = _section(crop_dir / STFM[stfm], "FParams")
-        return OmegaConf.merge(mparams, fparams)
+        return OmegaConf.merge(mparams, fparams, weather)
     raise ValueError(f"Unknown evaluation {evaluation!r}")
 
 
@@ -128,7 +136,7 @@ def evaluate_domains(groups: dict[str, list[str]], crop_dir: Path, args) -> dict
         for evaluation in EVALUATIONS:
             print(f"[INFO][EVAL] {parent}: {evaluation}")
             try:
-                override = domain_overrides(crop_dir, stfm, evaluation)
+                override = domain_overrides(crop_dir, stfm, evaluation, args.latitude, args.longitude)
             except ValueError as exc:
                 print(f"[ERROR][EVAL] {parent} {evaluation}: {exc}")
                 by_eval[evaluation] = [[float("nan")] * 4 for _ in runs]
@@ -147,8 +155,8 @@ def evaluate_domains(groups: dict[str, list[str]], crop_dir: Path, args) -> dict
             }
             print(
                 f"  {evaluation:8} "
-                f"[yield={_fmt(max_yield)}, reward={_fmt(reward)}, "
-                f"n_applied={_fmt(n_applied)}, w_applied={_fmt(w_applied)}] "
+                f"[{_fmt(max_yield)}, {_fmt(reward)}, "
+                f"{_fmt(n_applied)},{_fmt(w_applied)}] "
                 f"(n={n_ok}/{len(runs)})"
             )
         for index, run in enumerate(runs):
@@ -298,6 +306,18 @@ def main():
         help="Directory with target wheat.yaml and the nitrogen, phenology, and water-balance forecast files",
     )
     parser.add_argument("--fname", type=str, help="Name of file prefix")
+    parser.add_argument(
+        "--latitude",
+        type=float,
+        default=None,
+        help="Override WConfig.latitude for every evaluation (default: keep trained value)",
+    )
+    parser.add_argument(
+        "--longitude",
+        type=float,
+        default=None,
+        help="Override WConfig.longitude for every evaluation (default: keep trained value)",
+    )
     add_common_eval_args(parser)
     args = parser.parse_args()
 
@@ -310,6 +330,11 @@ def main():
     missing = [name for name in ("wheat.yaml", *STFM.values()) if not (crop_dir / name).is_file()]
     if missing:
         parser.error(f"Missing {', '.join(missing)} in {crop_dir}")
+    if args.latitude is not None or args.longitude is not None:
+        print(
+            f"[INFO][EVAL] Overriding WConfig: latitude={args.latitude}, longitude={args.longitude} "
+            "(None = trained value)"
+        )
 
     groups = discover_run_groups([str(exp_dir)])
     if not groups:
