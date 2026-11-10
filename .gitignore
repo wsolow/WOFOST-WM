@@ -13,6 +13,7 @@ test/
 **.pt
 _experiments/
 _experiments_old/
+_hpc_experiments/
 
 .ruff_cache/
 
