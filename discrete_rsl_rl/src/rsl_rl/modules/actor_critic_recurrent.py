@@ -179,6 +179,7 @@ class ActorCriticRecurrent(nn.Module):
         if self.action_type == "multi_discrete":
             splits = torch.split(output, self.num_actions_list, dim=-1)
             actions = [Categorical(logits=split).sample().unsqueeze(-1) for split in splits]
+            # actions = [split.argmax(dim=-1, keepdim=True) for split in splits]
             return torch.cat(actions, dim=-1).to(torch.long)
         return output
 

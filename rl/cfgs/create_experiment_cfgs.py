@@ -6,9 +6,9 @@ Edit the paths below, then run:
 
 WConfig fields are filled from ``_config/_env_config/wofost.yaml``. Every other
 field that is identical across ``_config/_env_config/reference`` is editable too.
-Nitrogen, phenology, and water each keep the FConfig from that reference tree,
-and the five observation variants keep their own ``future_weather`` and
-``forecast_model_obs`` values.
+Nitrogen, phenology, and water each keep the FConfig from that reference tree
+(including each forecasting model's ``obs`` and ``len``), and the five observation
+variants keep their own ``future_weather`` values.
 """
 
 import copy
@@ -32,12 +32,12 @@ from rl.cfgs.cfg_util import (
 SECTION_ORDER = ("MConfig", "FConfig", "WConfig", "EnvConfig")
 VARIANT_FIELDS = (
     "EnvConfig.future_weather",
-    "EnvConfig.forecast_model_obs",
     "EnvConfig.normalize_obs",
     "EnvConfig.device",
 )
 # Set from the crop-directory field, not from the shared reference values.
-CROP_PATH_FIELDS = ("MConfig.config_fpath", "FConfig.config_fpath")
+# FConfig entries are dicts per forecasting model, so they never appear as shared fields.
+CROP_PATH_FIELDS = ("MConfig.config_fpath",)
 
 
 def _represent_bool(dumper, data):
@@ -99,8 +99,11 @@ def constant_fields(configs: dict[tuple[str, str], dict]) -> list[tuple[str, obj
 def apply_overrides(template: dict, overrides: dict[str, object]) -> dict:
     doc = copy.deepcopy(template)
     for dotted, value in overrides.items():
-        section, key = dotted.split(".", 1)
-        doc[section][key] = value
+        *parents, key = dotted.split(".")
+        target = doc
+        for part in parents:
+            target = target[part]
+        target[key] = value
     ordered = {section: doc[section] for section in SECTION_ORDER if section in doc}
     for section, values in doc.items():
         ordered.setdefault(section, values)
@@ -108,13 +111,12 @@ def apply_overrides(template: dict, overrides: dict[str, object]) -> dict:
 
 
 def crop_config_paths(crop_dir: str, template: dict) -> dict[str, str]:
-    """Point MConfig at wheat.yaml and FConfig at that STFMs param file file."""
+    """Point MConfig at wheat.yaml and each FConfig model at its param file in ``crop_dir``."""
     directory = crop_dir.strip().rstrip("/")
-    forecast_name = Path(str(template["FConfig"]["config_fpath"])).name
-    return {
-        "MConfig.config_fpath": f"{directory}/wheat.yaml",
-        "FConfig.config_fpath": f"{directory}/{forecast_name}",
-    }
+    paths = {"MConfig.config_fpath": f"{directory}/wheat.yaml"}
+    for name, fcfg in (template.get("FConfig") or {}).items():
+        paths[f"FConfig.{name}.config_fpath"] = f"{directory}/{Path(str(fcfg['config_fpath'])).name}"
+    return paths
 
 
 def write_experiment_configs(

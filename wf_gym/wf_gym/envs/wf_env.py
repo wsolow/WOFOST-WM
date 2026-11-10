@@ -34,7 +34,7 @@ class WofostEnv:
 
         # Set up model
         self._setup_model()
-        self._setup_forecast_model()
+        self._setup_forecast_models()
 
         # Set up weather
         self.inputdataprovider = TensorNASAPowerWeatherDataProvider(
@@ -59,10 +59,6 @@ class WofostEnv:
         self.weather_forecast = cfg.EnvConfig.future_weather
         self.weather_forecast_len = cfg.EnvConfig.future_weather_len
         self.weather_forecast_noise = cfg.EnvConfig.future_weather_noise
-        self.forecast_model_obs = cfg.EnvConfig.forecast_model_obs
-        self.forecast_model_len = cfg.EnvConfig.forecast_model_len
-        self.forecast_model_output = cfg.FConfig.output_vars
-        self.forecast_input_vars = cfg.FConfig.input_vars
         self.reward_model = cfg.EnvConfig.reward_model
         self.rollout = cfg.EnvConfig.rollout
         self.rollout_type = cfg.EnvConfig.rollout_type
@@ -102,7 +98,8 @@ class WofostEnv:
         self._curr_yield = torch.zeros(self.num_envs, device=self.device)
         self._rollout_advantage = torch.zeros(self.num_envs, device=self.device)
         self.model.reset()
-        self.forecast_model.reset()
+        for forecast_model in self.forecast_models.values():
+            forecast_model.reset()
         self.inputdataprovider.reset(self.start_dates, torch.arange(self.num_envs, device=self.device))
         self._drv = self.inputdataprovider(self.curr_doy)
         for i in range(self.lag_time):
@@ -111,7 +108,8 @@ class WofostEnv:
 
     def _reset_idx(self, inds: torch.Tensor) -> None:
         self.model.reset(inds)
-        self.forecast_model.reset(inds)
+        for forecast_model in self.forecast_models.values():
+            forecast_model.reset(inds)
 
         self.start_dates = self._build_dates(
             self.num_envs, self.start_month, self.start_day, self.year_range[0], self.year_range[1]
@@ -177,8 +175,9 @@ class WofostEnv:
             action[:, 3] * self.irrig_amount,
         )
         self.model.apply_action(*amounts)
-        if include_forecast and self.forecast_model is not None:
-            self.forecast_model.apply_action(*amounts)
+        if include_forecast:
+            for forecast_model in self.forecast_models.values():
+                forecast_model.apply_action(*amounts)
 
     def _run_model(self, num_days: int, run_forecast: bool = True) -> None:
         self._weather_out = torch.empty(num_days, self.num_envs, len(self.weather_output), device=self.device)
@@ -191,14 +190,11 @@ class WofostEnv:
             # Run the model and the forecasting model on the true data
             self.model.calc_rates(dates, self._drv)
             self.model.integrate(dates, 1.0)
-            if run_forecast and self.forecast_model_obs:
-                forecast_vars = self.model.get_output(self.forecast_input_vars)
-
-                forecast_input = TensorDict(
-                    {self.forecast_input_vars[i]: forecast_vars[:, i] for i in range(len(self.forecast_input_vars))}
-                )
-                self.forecast_model.calc_rates(dates, self._drv, forecast_input)
-                self.forecast_model.integrate(dates, forecast_input, 1.0)
+            if run_forecast:
+                for name, forecast_model in self.forecast_models.items():
+                    forecast_input = self._forecast_input(self.forecast_cfgs[name])
+                    forecast_model.calc_rates(dates, self._drv, forecast_input)
+                    forecast_model.integrate(dates, forecast_input, 1.0)
 
             self.curr_doy = self.curr_doy + 1
             self.np_curr_doy = self.np_curr_doy + 1
@@ -231,7 +227,7 @@ class WofostEnv:
     def _snapshot_state(self) -> dict:
         return {
             "model": self._snapshot_model(self.model),
-            "forecast_model": self._snapshot_model(self.forecast_model) if self.forecast_model is not None else None,
+            "forecast_models": {name: self._snapshot_model(m) for name, m in self.forecast_models.items()},
             "curr_ep_step": self.curr_ep_step.detach().clone(),
             "curr_doy": self.curr_doy.detach().clone(),
             "np_curr_doy": self.np_curr_doy.copy(),
@@ -242,8 +238,8 @@ class WofostEnv:
 
     def _restore_state(self, snapshot: dict) -> None:
         self._restore_model(self.model, snapshot["model"])
-        if self.forecast_model is not None and snapshot["forecast_model"] is not None:
-            self._restore_model(self.forecast_model, snapshot["forecast_model"])
+        for name, forecast_model in self.forecast_models.items():
+            self._restore_model(forecast_model, snapshot["forecast_models"][name])
         self.curr_ep_step = snapshot["curr_ep_step"].clone()
         self.curr_doy = snapshot["curr_doy"].clone()
         self.np_curr_doy = snapshot["np_curr_doy"].copy()
@@ -295,6 +291,45 @@ class WofostEnv:
         finally:
             self._restore_state(snapshot)
 
+    def _forecast_input(self, fcfg: DictConfig) -> TensorDict:
+        """Build the true-model inputs a forecasting model consumes."""
+        forecast_vars = self.model.get_output(fcfg.input_vars)
+        return TensorDict({k: forecast_vars[:, i] for i, k in enumerate(fcfg.input_vars)})
+
+    def _rollout_forecast(self, forecast_model, fcfg: DictConfig) -> torch.Tensor:
+        """Roll a forecasting model forward ``fcfg.len`` days and restore its state.
+
+        Returns a tensor of shape (fcfg.len, num_envs, len(fcfg.output_vars)).
+        """
+        forecast_input = self._forecast_input(fcfg)
+        curr_state = forecast_model.get_state_rates()
+        future_doy = self.curr_doy + 1
+        np_curr_doy = self.np_curr_doy + 1
+        forecast_out = torch.empty(size=(fcfg.len, self.num_envs, len(fcfg.output_vars)), device=self.device)
+        # Today's action was already applied to the forecast model in _run_model; roll out
+        # the look-ahead with no further fertilization/irrigation. State is restored below.
+        no_action = torch.zeros(self.num_envs, device=self.device)
+        forecast_model.apply_action(no_action, no_action, no_action, no_action)
+        for i in range(fcfg.len):
+            drv = self.inputdataprovider(future_doy)
+            dates = self.start_dates + np_curr_doy
+
+            forecast_model.calc_rates(dates, drv, forecast_input)
+            forecast_model.integrate(dates, forecast_input, 1.0)
+            future_doy = future_doy + 1
+            np_curr_doy = np_curr_doy + 1
+
+            forecast_out[i] = forecast_model.get_output(fcfg.output_vars)
+        forecast_model.set_state_rates(curr_state)
+        return forecast_out
+
+    def _forecast_obs_keys(self) -> list[str]:
+        """Forecasting model output variable names in observation order."""
+        keys = []
+        for fcfg in self.forecast_cfgs.values():
+            keys += list(fcfg.output_vars) * fcfg.len if fcfg.obs == "all" else list(fcfg.output_vars)
+        return keys
+
     def _get_obs(self) -> torch.Tensor:
         """Get the observations including the crop state, past weather, future weather,
         and forecasting model output."""
@@ -335,34 +370,16 @@ class WofostEnv:
                 )
             )
 
-        # Get the forecasting model forecast
-        forecast_out = None
-        forecast_vars = self.model.get_output(va=self.forecast_input_vars)
-        forecast_input = TensorDict(
-            {self.forecast_input_vars[i]: forecast_vars[:, i] for i in range(len(self.forecast_input_vars))}
-        )
-        if not self.forecast_model_obs in [None, "None"]:
-            curr_state = self.forecast_model.get_state_rates()
-            future_doy = self.curr_doy + 1
-            np_curr_doy = self.np_curr_doy + 1
-            forecast_out = torch.empty(
-                size=(self.forecast_model_len, self.num_envs, len(self.forecast_model_output)), device=self.device
-            )
-            # Today's action was already applied to the forecast model in _run_model; roll out
-            # the look-ahead with no further fertilization/irrigation. State is restored below.
-            no_action = torch.zeros(self.num_envs, device=self.device)
-            self.forecast_model.apply_action(no_action, no_action, no_action, no_action)
-            for i in range(self.forecast_model_len):
-                drv = self.inputdataprovider(future_doy)
-                dates = self.start_dates + self.np_curr_doy
-
-                self.forecast_model.calc_rates(dates, drv, forecast_input)
-                self.forecast_model.integrate(dates, forecast_input, 1.0)
-                future_doy = future_doy + 1
-                np_curr_doy = np_curr_doy + 1
-
-                forecast_out[i] = self.forecast_model.get_output(self.forecast_model_output)
-            self.forecast_model.set_state_rates(curr_state)
+        # Get the forecasting model forecasts, one block per model in FConfig order
+        forecast_outs = []
+        for name, forecast_model in self.forecast_models.items():
+            fcfg = self.forecast_cfgs[name]
+            forecast_out = self._rollout_forecast(forecast_model, fcfg)
+            if fcfg.obs == "avg":
+                forecast_out = forecast_out.mean(dim=0)
+            elif fcfg.obs == "all":
+                forecast_out = forecast_out.permute(1, 0, 2).reshape(self.num_envs, -1)
+            forecast_outs.append(forecast_out)
 
         obs = torch.cat((crop_output, weather_output), dim=1).to(torch.float32)
         if future_weather_out is not None:
@@ -371,12 +388,8 @@ class WofostEnv:
             elif self.weather_forecast == "all":
                 future_weather_out = future_weather_out.permute(1, 0, 2).reshape(self.num_envs, -1)
             obs = torch.cat((obs, future_weather_out), dim=1).to(torch.float32)
-        if forecast_out is not None:
-            if self.forecast_model_obs == "avg":
-                forecast_out = forecast_out.mean(dim=0)
-            elif self.forecast_model_obs == "all":
-                forecast_out = forecast_out.permute(1, 0, 2).reshape(self.num_envs, -1)
-            obs = torch.cat((obs, forecast_out), dim=1).to(torch.float32)
+        if forecast_outs:
+            obs = torch.cat((obs, *forecast_outs), dim=1).to(torch.float32)
 
         if self.cfg.EnvConfig.normalize_obs:
             return self._normalize_obs(obs)
@@ -524,12 +537,7 @@ class WofostEnv:
             if self.weather_forecast == "all"
             else (len(self.weather_output) if self.weather_forecast == "avg" else 0)
         )
-
-        forecast_model_obs_len = (
-            len(self.forecast_model_output) * self.forecast_model_len
-            if self.forecast_model_obs == "all"
-            else (len(self.forecast_model_output) if self.forecast_model_obs == "avg" else 0)
-        )
+        forecast_model_obs_len = len(self._forecast_obs_keys())
         self.single_observation_space = gym.spaces.Box(
             low=-float("inf"),
             high=float("inf"),
@@ -567,11 +575,7 @@ class WofostEnv:
                     if self.weather_forecast == "all"
                     else (self.cfg.WConfig.weather_output if self.weather_forecast == "avg" else [])
                 )
-                + (
-                    list(self.cfg.FConfig.output_vars) * self.forecast_model_len
-                    if self.forecast_model_obs == "all"
-                    else (self.cfg.FConfig.output_vars if self.forecast_model_obs == "avg" else [])
-                )
+                + self._forecast_obs_keys()
             ]
         )
 
@@ -589,17 +593,26 @@ class WofostEnv:
             num_models=self.num_envs,
         )
 
-    def _setup_forecast_model(self, fname: str = "forecast_model") -> None:
-        """Setup the forecast model to run"""
+    def _setup_forecast_models(self) -> None:
+        """Set up one forecasting model per FConfig entry (zero or more)."""
 
-        model_constr = get_models(f"{os.getcwd()}/wf_engine/wf_engine/models")[self.cfg.FConfig.model]
-        self.forecast_params = OmegaConf.to_container(self.cfg.FParams, resolve=True)
-        self.forecast_model = model_constr(
-            self.kiosk,
-            self.forecast_params,
-            self.device,
-            num_models=self.num_envs,
-        )
+        models = get_models(f"{os.getcwd()}/wf_engine/wf_engine/models")
+        self.forecast_cfgs = dict(self.cfg.FConfig)
+        self.forecast_models = {}
+        for name, fcfg in self.forecast_cfgs.items():
+            if fcfg.obs not in ("all", "avg"):
+                raise ValueError(f"FConfig.{name}.obs must be 'all' or 'avg', got {fcfg.obs!r}")
+            if fcfg.len is None or fcfg.len < 1:
+                raise ValueError(f"FConfig.{name}.len must be a positive int, got {fcfg.len!r}")
+            if name not in self.cfg.FParams:
+                raise ValueError(f"FConfig.{name} has no matching FParams.{name}")
+            params = OmegaConf.to_container(self.cfg.FParams[name], resolve=True)
+            self.forecast_models[name] = models[fcfg.model](
+                self.kiosk,
+                params,
+                self.device,
+                num_models=self.num_envs,
+            )
 
     def _baseline_metadata(self) -> dict:
         return {

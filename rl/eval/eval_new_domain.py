@@ -32,6 +32,8 @@ STFM = {
     "pheno": "wheat_phenology.yaml",
     "water": "wheat_waterbalance.yaml",
 }
+# FConfig/FParams key of the single forecasting model in the reference configs.
+FORECAST_NAME = "forecasting"
 EVALUATIONS = ("base", "mparams", "both")
 _VARIANT_ORDER = ("base", "forecast", "stfm", "stfm_avg", "stfm_forecast")
 _STFM_ORDER = ("nitro", "pheno", "water")
@@ -59,7 +61,7 @@ def domain_overrides(crop_dir: Path, stfm: str, evaluation: str, latitude=None, 
     if evaluation == "mparams":
         return OmegaConf.merge(mparams, weather)
     if evaluation == "both":
-        fparams = _section(crop_dir / STFM[stfm], "FParams")
+        fparams = OmegaConf.create({"FParams": {FORECAST_NAME: _section(crop_dir / STFM[stfm], "FParams").FParams}})
         return OmegaConf.merge(mparams, fparams, weather)
     raise ValueError(f"Unknown evaluation {evaluation!r}")
 
@@ -77,6 +79,15 @@ def _fmt(value) -> str:
     if value is None or (isinstance(value, float) and np.isnan(value)):
         return ""
     return f"{float(value):.2f}"
+
+
+_METRICS = ("max_yield", "reward", "n_applied", "w_applied")
+
+
+def _copy_row(group: dict) -> str:
+    """One CSV line: 4 values per evaluation, with an empty column between the blocks (14 columns)."""
+    blocks = [",".join(_fmt(group[evaluation][metric]) for metric in _METRICS) for evaluation in EVALUATIONS]
+    return ",,".join(blocks)
 
 
 def _sort_key(name: str, preferred: tuple[str, ...]):
@@ -153,12 +164,6 @@ def evaluate_domains(groups: dict[str, list[str]], crop_dir: Path, args) -> dict
                 "w_applied": w_applied,
                 "n": n_ok,
             }
-            print(
-                f"  {evaluation:8} "
-                f"[{_fmt(max_yield)}, {_fmt(reward)}, "
-                f"{_fmt(n_applied)},{_fmt(w_applied)}] "
-                f"(n={n_ok}/{len(runs)})"
-            )
         for index, run in enumerate(runs):
             record["runs"].append(
                 {
@@ -343,17 +348,16 @@ def main():
     print(f"[INFO][EVAL] Found {sum(len(runs) for runs in groups.values())} runs in {len(groups)} groups")
     summary = evaluate_domains(groups, crop_dir, args)
 
-    print("\n=== Domain evaluation: [max_yield, reward, n_applied, w_applied] ===")
-    for parent, group in summary.items():
-        print(
-            f"{parent}: "
-            f"base [{_fmt(group['base']['max_yield'])}, {_fmt(group['base']['reward'])}, "
-            f"{_fmt(group['base']['n_applied'])}, {_fmt(group['base']['w_applied'])}]  "
-            f"mparams [{_fmt(group['mparams']['max_yield'])}, {_fmt(group['mparams']['reward'])}, "
-            f"{_fmt(group['mparams']['n_applied'])}, {_fmt(group['mparams']['w_applied'])}]  "
-            f"mparams+fparams [{_fmt(group['both']['max_yield'])}, {_fmt(group['both']['reward'])}, "
-            f"{_fmt(group['both']['n_applied'])}, {_fmt(group['both']['w_applied'])}]"
-        )
+    print(
+        "\n=== Domain evaluation: base | mparams | mparams+fparams, each [max_yield, reward, n_applied, w_applied] ==="
+    )
+    print("Row order:")
+    for index, (parent, group) in enumerate(summary.items(), start=1):
+        counts = "/".join(str(group[evaluation]["n"]) for evaluation in EVALUATIONS)
+        print(f"  {index}. {parent} (n ok base/mparams/both = {counts} of {len(group['runs'])})")
+    print()
+    for group in summary.values():
+        print(_copy_row(group))
 
     destination = exp_dir / f"{args.fname}_domain_eval.csv"
     write_domain_csv(destination, summary)

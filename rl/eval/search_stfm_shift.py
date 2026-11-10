@@ -149,7 +149,7 @@ def build_overrides(base_crop_dir: Path, stfm: str, shift: dict) -> tuple:
     if unknown:
         raise ValueError(f"Parameters not in MParams or {stfm} FParams: {unknown}")
     mparams = {"MParams": {k: v for k, v in shift.items() if k in m_keys}}
-    fparams = {"FParams": {k: v for k, v in shift.items() if k in f_keys}}
+    fparams = {"FParams": {"forecasting": {k: v for k, v in shift.items() if k in f_keys}}}
     return OmegaConf.create(mparams), OmegaConf.create({**mparams, **fparams})
 
 
@@ -211,8 +211,11 @@ def run_search(args) -> None:
 
     t0 = time.time()
     train = {"base": ev("base", empty), "forecast": ev("forecast", empty), "stfm": ev("stfm", empty)}
-    print(f"[SEARCH][{args.stfm}] train-domain rewards: "
-          + ", ".join(f"{k}={v['reward']:.2f}" for k, v in train.items()) + f" ({time.time() - t0:.0f}s)")
+    print(
+        f"[SEARCH][{args.stfm}] train-domain rewards: "
+        + ", ".join(f"{k}={v['reward']:.2f}" for k, v in train.items())
+        + f" ({time.time() - t0:.0f}s)"
+    )
 
     names = args.candidate or list(CANDIDATES[args.stfm])
     with out.open("a") as handle:
@@ -227,7 +230,14 @@ def run_search(args) -> None:
                 "stfm_both": ev("stfm", both),
             }
             s = score(train, shifted)
-            record = {"stfm": args.stfm, "candidate": name, "shift": shift, "train": train, "shifted": shifted, "score": s}
+            record = {
+                "stfm": args.stfm,
+                "candidate": name,
+                "shift": shift,
+                "train": train,
+                "shifted": shifted,
+                "score": s,
+            }
             handle.write(json.dumps(record) + "\n")
             handle.flush()
             print(
@@ -278,7 +288,9 @@ def main():
     parser.add_argument("--base_crop_dir", type=str, default="_config/_crop_config/default")
     parser.add_argument("--candidate", type=str, nargs="+", help="Subset of candidate names (default: all)")
     parser.add_argument("--out", type=str, help="JSONL results file (default: <exp_dir>/stfm_search_<stfm>.jsonl)")
-    parser.add_argument("--save", type=str, help="Write the candidate as _config/_crop_config/<save> instead of searching")
+    parser.add_argument(
+        "--save", type=str, help="Write the candidate as _config/_crop_config/<save> instead of searching"
+    )
     add_common_eval_args(parser)
     args = parser.parse_args()
 

@@ -2,12 +2,7 @@ MConfig:
     config_fpath: _config/_crop_config/wheat.yaml
     model: WOFOST_TensorBatch
     
-FConfig:
-    config_fpath: _config/_crop_config/wheat_nitrogen.yaml
-    model: Forecast_NPK_Soil_TensorBatch
-    
-    input_vars: [DTSR, RNUPTAKE, RPUPTAKE, RKUPTAKE]
-    output_vars: [NAVAIL]
+FConfig: {}
 WConfig:
     latitude: 43.5 #  43.5
     longitude: -113.5 #  -113.5
@@ -33,8 +28,6 @@ EnvConfig:
     future_weather: None # all, avg, None
     future_weather_len: 7
     future_weather_noise: 0.0
-    forecast_model_obs: None
-    forecast_model_len: 7
     reward_model: diffcost
 
 

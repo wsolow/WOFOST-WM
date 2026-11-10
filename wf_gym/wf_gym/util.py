@@ -11,7 +11,7 @@ from wf_gym.envs.wf_env import WofostEnv
 def build_env(env_config: str, override_cfg: DictConfig, log_dir: str) -> WofostEnv:
     cfg = OmegaConf.load(env_config)
     model_cfg = OmegaConf.load(f"{os.getcwd()}/{cfg.MConfig.config_fpath}")
-    forecast_cfg = OmegaConf.load(f"{os.getcwd()}/{cfg.FConfig.config_fpath}")
+    forecast_cfg = load_forecast_params(cfg)
 
     merged_cfg = OmegaConf.merge(OmegaConf.structured(Config), cfg, model_cfg, forecast_cfg)
     env_cfg = merge_env_configs(merged_cfg, override_cfg)
@@ -39,6 +39,18 @@ def load_env(log_dir: str, num_envs: int, override_cfg: DictConfig) -> tuple[Wof
     env_cfg = merge_env_configs(merged_cfg, override_cfg)
 
     return create_wf_env("wf-v0", env_cfg, wrap="rsl_rl"), env_cfg
+
+
+def load_forecast_params(cfg: DictConfig) -> DictConfig:
+    """Load the FParams of each forecasting model in FConfig, keyed by model name.
+
+    Each param file keeps a top-level ``FParams`` section; it is nested under the
+    model's name so several forecasting models can be configured at once.
+    """
+    fparams = {}
+    for name, fcfg in (cfg.get("FConfig") or {}).items():
+        fparams[name] = OmegaConf.load(f"{os.getcwd()}/{fcfg.config_fpath}").FParams
+    return OmegaConf.create({"FParams": fparams})
 
 
 def merge_env_configs(base: DictConfig, overrides: DictConfig):
@@ -254,6 +266,8 @@ class FCfg:
     model: str | None = None
     input_vars: list[str] | None = None
     output_vars: list[str] | None = None
+    obs: str | None = None  # all, avg
+    len: int | None = None  # number of days to forecast
 
 
 @dataclass
@@ -285,8 +299,6 @@ class EnvCfg:
     future_weather: str | None = None  # all, avg, None
     future_weather_len: int | None = None
     future_weather_noise: float | None = None
-    forecast_model_obs: str | None = None
-    forecast_model_len: int | None = None
     reward_model: str | None = None  # diffcost, diff
     rollout: bool | None = None
     rollout_type: str | None = None
@@ -297,8 +309,8 @@ class EnvCfg:
 @dataclass
 class Config:
     MConfig: MCfg = field(default_factory=MCfg)
-    FConfig: FCfg = field(default_factory=FCfg)
+    FConfig: dict[str, FCfg] = field(default_factory=dict)
     WConfig: WCfg = field(default_factory=WCfg)
     EnvConfig: EnvCfg = field(default_factory=EnvCfg)
     MParams: MPCfg = field(default_factory=MPCfg)
-    FParams: MPCfg = field(default_factory=MPCfg)
+    FParams: dict[str, MPCfg] = field(default_factory=dict)

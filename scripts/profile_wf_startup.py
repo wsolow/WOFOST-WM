@@ -53,8 +53,6 @@ def main() -> None:
     parser.add_argument("--log-dir", default=None)
     parser.add_argument("--device", default=None)
     parser.add_argument("--num-envs", type=int, default=None)
-    parser.add_argument("--forecast-model-obs", default=None)
-    parser.add_argument("--forecast-model-len", type=int, default=None)
     parser.add_argument("--steps", type=int, default=5)
     parser.add_argument("--profile", action="store_true")
     parser.add_argument("--step-profile", action="store_true")
@@ -72,10 +70,6 @@ def main() -> None:
         overrides["EnvConfig"]["device"] = args.device
     if args.num_envs is not None:
         overrides["EnvConfig"]["num_envs"] = args.num_envs
-    if args.forecast_model_obs is not None:
-        overrides["EnvConfig"]["forecast_model_obs"] = args.forecast_model_obs
-    if args.forecast_model_len is not None:
-        overrides["EnvConfig"]["forecast_model_len"] = args.forecast_model_len
     override_cfg = OmegaConf.create(overrides)
     timings: dict[str, float] = {}
     env_holder = {}

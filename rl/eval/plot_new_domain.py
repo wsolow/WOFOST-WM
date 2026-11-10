@@ -92,17 +92,21 @@ def _run_configuration(
         )
         observation_names = list(env_cfg.WConfig.crop_output) + list(env_cfg.WConfig.weather_output)
         observations = observations[:, 0]
-        forecast_mode = env_cfg.EnvConfig.forecast_model_obs
         forecast_values = None
         forecast_names = []
-        if forecast_mode not in (None, "None"):
-            forecast_names = list(env_cfg.FConfig.output_vars)
-            forecast_len = int(env_cfg.EnvConfig.forecast_model_len)
+        forecast_cfgs = list((env_cfg.FConfig or {}).values())
+        if len(forecast_cfgs) > 1:
+            raise NotImplementedError("Plotting supports at most one forecasting model in FConfig")
+        if forecast_cfgs:
+            fcfg = forecast_cfgs[0]
+            forecast_mode = fcfg.obs
+            forecast_names = list(fcfg.output_vars)
+            forecast_len = int(fcfg.len)
             forecast_start = len(observation_names)
             future_weather = env_cfg.EnvConfig.future_weather
             if future_weather not in (None, "None"):
                 forecast_start += (
-                    len(env_cfg.WConfig.weather_output) * forecast_len
+                    len(env_cfg.WConfig.weather_output) * int(env_cfg.EnvConfig.future_weather_len)
                     if future_weather == "all"
                     else len(env_cfg.WConfig.weather_output)
                 )
