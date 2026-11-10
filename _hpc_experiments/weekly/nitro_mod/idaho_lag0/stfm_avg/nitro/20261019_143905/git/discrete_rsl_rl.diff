@@ -1,0 +1,76 @@
+--- git status ---
+On branch main
+Your branch is up to date with 'origin/main'.
+
+Changes not staged for commit:
+  (use "git add <file>..." to update what will be committed)
+  (use "git restore <file>..." to discard changes in working directory)
+	modified:   src/rsl_rl/modules/actor_critic.py
+	modified:   src/rsl_rl/modules/actor_critic_recurrent.py
+	modified:   src/rsl_rl/utils/utils.py
+
+no changes added to commit (use "git add" and/or "git commit -a") 
+
+
+--- git diff ---
+diff --git a/src/rsl_rl/modules/actor_critic.py b/src/rsl_rl/modules/actor_critic.py
+index ab2398d..3395425 100644
+--- a/src/rsl_rl/modules/actor_critic.py
++++ b/src/rsl_rl/modules/actor_critic.py
+@@ -90,7 +90,7 @@ class ActorCritic(nn.Module):
+             self.actor_obs_normalizer = EmpiricalNormalization(num_actor_obs)
+         else:
+             self.actor_obs_normalizer = torch.nn.Identity()
+-        print(f"Actor MLP: {self.actor}")
++        #print(f"Actor MLP: {self.actor}")
+ 
+         # critic
+         self.critic = MLP(num_critic_obs, 1, critic_hidden_dims, activation)
+@@ -100,7 +100,7 @@ class ActorCritic(nn.Module):
+             self.critic_obs_normalizer = EmpiricalNormalization(num_critic_obs)
+         else:
+             self.critic_obs_normalizer = torch.nn.Identity()
+-        print(f"Critic MLP: {self.critic}")
++        #print(f"Critic MLP: {self.critic}")
+ 
+         # Action distribution (populated in update_distribution)
+         self.distribution = None
+diff --git a/src/rsl_rl/modules/actor_critic_recurrent.py b/src/rsl_rl/modules/actor_critic_recurrent.py
+index 42c0279..8833cb6 100644
+--- a/src/rsl_rl/modules/actor_critic_recurrent.py
++++ b/src/rsl_rl/modules/actor_critic_recurrent.py
+@@ -67,8 +67,8 @@ class ActorCriticRecurrent(nn.Module):
+             self.actor_obs_normalizer = EmpiricalNormalization(num_actor_obs)
+         else:
+             self.actor_obs_normalizer = torch.nn.Identity()
+-        print(f"Actor RNN: {self.memory_a}")
+-        print(f"Actor MLP: {self.actor}")
++       #print(f"Actor RNN: {self.memory_a}")
++        #print(f"Actor MLP: {self.actor}")
+ 
+         # critic
+         self.memory_c = Memory(num_critic_obs, type=rnn_type, num_layers=rnn_num_layers, hidden_size=rnn_hidden_dim)
+@@ -79,8 +79,8 @@ class ActorCriticRecurrent(nn.Module):
+             self.critic_obs_normalizer = EmpiricalNormalization(num_critic_obs)
+         else:
+             self.critic_obs_normalizer = torch.nn.Identity()
+-        print(f"Critic RNN: {self.memory_c}")
+-        print(f"Critic MLP: {self.critic}")
++        #print(f"Critic RNN: {self.memory_c}")
++        #print(f"Critic MLP: {self.critic}")
+ 
+         # Action noise
+         self.noise_std_type = noise_std_type
+diff --git a/src/rsl_rl/utils/utils.py b/src/rsl_rl/utils/utils.py
+index da19a0b..2f87c8f 100644
+--- a/src/rsl_rl/utils/utils.py
++++ b/src/rsl_rl/utils/utils.py
+@@ -160,7 +160,7 @@ def store_code_state(logdir, repositories) -> list:
+         if os.path.isfile(diff_file_name):
+             continue
+         # write the diff file
+-        print(f"Storing git diff for '{repo_name}' in: {diff_file_name}")
++        #print(f"Storing git diff for '{repo_name}' in: {diff_file_name}")
+         with open(diff_file_name, "x", encoding="utf-8") as f:
+             content = f"--- git status ---\n{repo.git.status()} \n\n\n--- git diff ---\n{repo.git.diff(t)}"
+             f.write(content)

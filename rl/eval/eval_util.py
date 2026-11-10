@@ -19,7 +19,7 @@ def add_common_eval_args(parser):
     parser.add_argument("--max_steps", type=int, default=250)
     parser.add_argument("--device", type=str, default="cuda")
     parser.add_argument("--rl", action=argparse.BooleanOptionalAction, default=True)
-    parser.add_argument("--sp", type=str, default="reactive_nitrogen", help="Standard-practice policy name")
+    parser.add_argument("--sp", type=str, default="development_stage", help="Standard-practice policy name")
     parser.add_argument("--ys", type=int, default=2011, help="Starting year for evaluation")
     parser.add_argument("--ye", type=int, default=2025, help="Ending year for evaluation")
 
@@ -78,7 +78,7 @@ def evaluate_log_dir(log_dir, checkpoint, args, override_cfg):
         runner = load_runner(env, f"{log_dir}/configs/rl_config.yaml", device=args.device)
         policy = load_policy(runner, f"{log_dir}/{checkpoint}", device=args.device)
     else:
-        policy = create_policy(getattr(args, "sp", "reactive_nitrogen"), env, env_cfg)
+        policy = create_policy(getattr(args, "sp", "set_nitrogen"), env, env_cfg)
         policy.reset()
 
     all_rewards, all_actions, all_observations = [], [], []
@@ -90,8 +90,10 @@ def evaluate_log_dir(log_dir, checkpoint, args, override_cfg):
         all_actions.append(actions)
         all_observations.append(observations)
 
-    max_yield = np.asarray(all_observations).squeeze().max(axis=0)[:, 0].mean()
-    reward = np.asarray(all_rewards).squeeze().sum(axis=0).mean()
+    # Per episode: observations are (steps, envs, features) and rewards (steps, envs).
+    # Compute each episode's metric, then average over episodes (same as before for 1 episode).
+    max_yield = np.mean([obs[:, :, 0].max(axis=0).mean() for obs in all_observations])
+    reward = np.mean([rew.sum(axis=0).mean() for rew in all_rewards])
     # Actions are shaped (steps, parallel environments, channels), with
     # channels ordered as nitrogen, phosphorus, potassium, and water.
     episode_action_totals = np.asarray([actions.mean(axis=1).sum(axis=0) for actions in all_actions])

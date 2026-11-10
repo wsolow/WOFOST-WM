@@ -177,7 +177,8 @@
   #Phenology States And Rates
   #*############################################################################**
   #**STATE VARIABLES** (FOR OUTPUT TO OBSERVATION SPACE):
-  DVS:         'Development Stage'                                
+  DVS:         'Development Stage'   
+  PHENO:       'Floor of DVS'                              
   TSUM:        'Temperature Sum'                                 
   TSUME:       'Temperature Sum For Emergence'                      
   DOS:         'Day Of Sowing'                                      

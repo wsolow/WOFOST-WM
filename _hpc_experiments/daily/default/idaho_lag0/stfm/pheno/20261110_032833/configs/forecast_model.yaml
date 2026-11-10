@@ -1,0 +1,37 @@
+FParams:
+  DLC: 8.0
+  DLO: 16.8
+  DTBEM: 5
+  DTSMTB:
+  - 0.0
+  - 0.0
+  - 30.0
+  - 30.0
+  - 45.0
+  - 30.0
+  DVSEND: 3.0
+  DVSI: 0.0
+  DVSM: 2.0
+  IDSL: 2
+  TBASEM: 0.0
+  TEFFMX: 30.0
+  TSUM1: 543
+  TSUM2: 1194
+  TSUM3: 700
+  TSUMEM: 120
+  VERNBASE: 10.0
+  VERNDVS: 0.3
+  VERNRTB:
+  - -8.0
+  - 0.0
+  - -4.0
+  - 0.0
+  - 3.0
+  - 1.0
+  - 10.0
+  - 1.0
+  - 17.0
+  - 0.0
+  - 20.0
+  - 0.0
+  VERNSAT: 49.0

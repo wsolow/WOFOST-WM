@@ -1,5 +1,0 @@
-python3 -m rl.eval.eval_new_domain --exp_dir _experiments/daily/nitro_mod/idaho_lag0/base/nitro --crop_dir _config/_crop_config/mod_1 --fname mod_1
-python3 -m rl.eval.eval_new_domain --exp_dir _experiments/daily/nitro_mod/idaho_lag0/forecast/nitro --crop_dir _config/_crop_config/mod_1 --fname mod_1
-python3 -m rl.eval.eval_new_domain --exp_dir _experiments/daily/nitro_mod/idaho_lag0/stfm/nitro --crop_dir _config/_crop_config/nitro_mod --fname mod_1
-
-

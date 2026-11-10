@@ -4,6 +4,7 @@ Written by: Will Solow, 2025
 """
 
 import datetime
+import math
 
 import torch
 from tensordict import TensorDict
@@ -173,6 +174,7 @@ class Forecast_Phenology_TensorBatch(BatchTensorModel):
 
     class StateVariables(StatesTemplate):
         DVS = Tensor(-99.0)
+        PHENO = Tensor(-99.0)
         TSUM = Tensor(-99.0)
         TSUME = Tensor(-99.0)
         DATBE = Tensor(-99)
@@ -197,6 +199,7 @@ class Forecast_Phenology_TensorBatch(BatchTensorModel):
             TSUM=0.0,
             TSUME=0.0,
             DVS=DVS,
+            PHENO=math.floor(DVS),
             DATBE=0,
             device=self.device,
         )
@@ -274,6 +277,7 @@ class Forecast_Phenology_TensorBatch(BatchTensorModel):
         s.DVS = s.DVS + r.DVR
         s.TSUM = s.TSUM + r.DTSUM
         s.DATBE = s.DATBE + r.RDEM
+        s.PHENO = torch.floor(s.DVS)
 
         # Stage transitions
         self._STAGE[self._sowing & (s.DATBE >= p.DTBEM)] = 1.0
@@ -295,6 +299,7 @@ class Forecast_Phenology_TensorBatch(BatchTensorModel):
         s.TSUM[inds] = 0.0
         s.TSUME[inds] = 0.0
         s.DATBE[inds] = 0.0
+        s.PHENO[inds] = math.floor(DVS)
 
         r.DTSUME[inds] = 0.0
         r.DTSUM[inds] = 0.0

@@ -179,7 +179,8 @@
   # Phenology States and Rates
   #*############################################################################**
   #**State variables** (For output to observation space):
-  DVS:      [-0.1, 4]    # Development stage                                
+  DVS:      [-0.1, 4]    # Development stage    
+  PHENO:    [-1, 4]      # Floor of DVS                      
   TSUM:     [0,5000]  # Temperature sum                                  
   TSUME:    [0,500]  # Temperature sum for emergence                      
   DOS:      [0,1]     # Day of sowing                                      

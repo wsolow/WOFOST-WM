@@ -51,6 +51,11 @@ def run_episode_with_years(env: VecEnv, policy, year_range: tuple[int], max_step
         episode_length: int - number of steps actually taken before all envs reset/done
     """
     env.reset(year_range)
+    # Recurrent policies keep a hidden state between calls; start every episode from a
+    # fresh state, as training does on episode end (policy is the bound act_inference).
+    policy_module = getattr(policy, "__self__", None)
+    if policy_module is not None and hasattr(policy_module, "reset"):
+        policy_module.reset()
     obs = env.get_observations()
     rewards = []
     actions = []

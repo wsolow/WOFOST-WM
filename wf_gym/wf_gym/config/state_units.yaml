@@ -180,6 +180,7 @@
   #*############################################################################**
   #**State variables** (For output to observation space):
   DVS:      '-'    # Development stage                                
+  PHENO:    '-'    # Floor of DVS                                
   TSUM:     '|C| day'  # Temperature sum                                  
   TSUME:    '|C| day'  # Temperature sum for emergence                      
   DOS:      'date'     # Day of sowing                                      
