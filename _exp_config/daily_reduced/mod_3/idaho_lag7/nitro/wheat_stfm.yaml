@@ -1,9 +1,9 @@
 MConfig:
-  config_fpath: _config/_crop_config/mod_2/wheat.yaml
+  config_fpath: _config/_crop_config/water_mod/wheat.yaml
   model: WOFOST_TensorBatch
 FConfig:
   forecasting:
-    config_fpath: _config/_crop_config/mod_2/wheat_nitrogen.yaml
+    config_fpath: _config/_crop_config/water_mod/wheat_nitrogen.yaml
     model: Forecast_NPK_Soil_TensorBatch
     input_vars: [DTSR, RNUPTAKE, RPUPTAKE, RKUPTAKE]
     output_vars: [NAVAIL]
