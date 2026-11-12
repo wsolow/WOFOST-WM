@@ -1,7 +1,7 @@
 #!/bin/bash
-#SBATCH -J exp_5
-#SBATCH -o output/exp_5.out
-#SBATCH -e output/exp_5.err
+#SBATCH -J dr1_f
+#SBATCH -o output/dr1_f.out
+#SBATCH -e output/dr1_f.err
 #SBATCH -p eecs,gpu
 #SBATCH -t 2-12:00:00
 #SBATCH --gres=gpu:1
