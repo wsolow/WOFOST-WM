@@ -79,9 +79,10 @@ class WofostEnv:
         # Add the actions to the queue
         self.action_queue = deque()
         for _ in range(self.lag_time):
-            self.action_queue.append(torch.zeros(size=self.action_space.shape, device=self.device))
+            self.action_queue.append(self._zero_action())
 
         # Initialize the environment
+        self.start_dates = None
         self._resets = torch.zeros((self.num_envs,), device=self.device)
         self._reset_idx(torch.ones((self.num_envs,), device=self.device, dtype=torch.bool))
 
@@ -103,17 +104,37 @@ class WofostEnv:
         self.inputdataprovider.reset(self.start_dates, torch.arange(self.num_envs, device=self.device))
         self._drv = self.inputdataprovider(self.curr_doy)
         for i in range(self.lag_time):
-            self.action_queue[i] = torch.zeros(self.num_envs, device=self.device)
+            self.action_queue[i] = self._zero_action()
         return self._get_obs(), {}
+
+    def _zero_action(self) -> torch.Tensor:
+        """A batched no-op action in the raw (pre-decode) action format."""
+        dtype = torch.float32 if isinstance(self.single_action_space, gym.spaces.Box) else torch.long
+        return torch.zeros(size=self.action_space.shape, device=self.device, dtype=dtype)
+
+    def _decode_action(self, action: torch.Tensor) -> torch.Tensor:
+        """Map a raw policy action to per-slot (N, P, K, W) levels."""
+        if isinstance(self.single_action_space, gym.spaces.Discrete):
+            return self._decode_discrete_action(action, self._nvec)
+        if isinstance(self.single_action_space, gym.spaces.Box):
+            return torch.sigmoid(action)
+        return action
 
     def _reset_idx(self, inds: torch.Tensor) -> None:
         self.model.reset(inds)
         for forecast_model in self.forecast_models.values():
             forecast_model.reset(inds)
 
-        self.start_dates = self._build_dates(
-            self.num_envs, self.start_month, self.start_day, self.year_range[0], self.year_range[1]
+        # Only redraw start dates for the envs being reset
+        np_inds = inds.cpu().numpy()
+        new_dates = self._build_dates(
+            int(np_inds.sum()), self.start_month, self.start_day, self.year_range[0], self.year_range[1]
         )
+        if self.start_dates is None:
+            self.start_dates = new_dates
+        else:
+            self.start_dates = self.start_dates.copy()
+            self.start_dates[np_inds] = new_dates
         self.curr_doy[inds] = 0.0
         self.curr_ep_step[inds] = 0.0
         self.np_curr_doy[inds.cpu().numpy()] = 0.0
@@ -122,9 +143,12 @@ class WofostEnv:
         self.inputdataprovider.reset(self.start_dates, inds)
         self._drv = self.inputdataprovider(self.curr_doy)
 
-        # Reset the indices in the action queue
+        # Clear pending actions for the reset envs. Out-of-place so tensors held
+        # elsewhere (e.g. the PPO transition buffer) are never mutated.
         for i in range(self.lag_time):
-            self.action_queue[i][inds] = 0.0
+            q = self.action_queue[i]
+            mask = inds.view(-1, *([1] * (q.ndim - 1)))
+            self.action_queue[i] = q.masked_fill(mask, 0)
 
         self._resets[inds] = self._resets[inds] + 1
 
@@ -138,42 +162,47 @@ class WofostEnv:
             auto_reset: If the environment should automatically call the reset function
 
         """
-        # Push and pop action from queue
-        self.action_queue.append(action)
-        action = self.action_queue.popleft()
-        if isinstance(self.single_action_space, gym.spaces.Discrete):
-            action = self._decode_discrete_action(action, self._nvec)
-        elif isinstance(self.single_action_space, gym.spaces.Box):
-            action = torch.sigmoid(action)
+        # The action chosen now is charged now; the action leaving the queue is the
+        # one physically applied (chosen lag_time steps ago). Clone so the queue
+        # never aliases the caller's tensor.
+        chosen = self._decode_action(action)
+        self.action_queue.append(action.clone())
+        executed = self._decode_action(self.action_queue.popleft())
         if self.rollout:
-            self._rollout_advantage = self._rollout_model(action)
+            self._rollout_advantage = self._rollout_model(executed)
         # Save current yield
         self._curr_yield = self.model.get_output(va=["WSO"]).squeeze(-1)
 
         # Apply action and run model
-        self._apply_action(action)
+        self._apply_action(executed)
         self._run_model(self.action_interval)
 
         self.curr_ep_step += self.action_interval
 
         term, trunc = self._get_dones()
 
+        # Reward before any reset so the final step sees the end-of-season state
+        self.reward_buf = self._get_reward(chosen)
+
         reset_inds = term | trunc
         if reset_inds.any() and auto_reset:
             self._reset_idx(reset_inds)
 
         self.obs_buf = self._get_obs()
-        self.reward_buf = self._get_reward(action)
 
         return self.obs_buf, self.reward_buf, term, trunc, {}
 
-    def _apply_action(self, action: torch.Tensor, include_forecast: bool = True) -> None:
-        amounts = (
+    def _action_amounts(self, action: torch.Tensor) -> tuple[torch.Tensor, ...]:
+        """Decoded (N, P, K, W) levels -> applied amounts."""
+        return (
             action[:, 0] * self.fert_amount,
             action[:, 1] * self.fert_amount,
             action[:, 2] * self.fert_amount,
             action[:, 3] * self.irrig_amount,
         )
+
+    def _apply_action(self, action: torch.Tensor, include_forecast: bool = True) -> None:
+        amounts = self._action_amounts(action)
         self.model.apply_action(*amounts)
         if include_forecast:
             for forecast_model in self.forecast_models.values():
@@ -306,11 +335,17 @@ class WofostEnv:
         future_doy = self.curr_doy + 1
         np_curr_doy = self.np_curr_doy + 1
         forecast_out = torch.empty(size=(fcfg.len, self.num_envs, len(fcfg.output_vars)), device=self.device)
-        # Today's action was already applied to the forecast model in _run_model; roll out
-        # the look-ahead with no further fertilization/irrigation. State is restored below.
+        # Today's action was already applied to the forecast model in _run_model. Over the
+        # look-ahead, apply the actions already committed in the lag queue on the day they
+        # will execute (queue[i] runs on step t+1+i); beyond the queue, apply nothing. An
+        # action is applied every day (zeros included) because some submodels hold the
+        # last applied amount until the next apply_action. State is restored below.
         no_action = torch.zeros(self.num_envs, device=self.device)
-        forecast_model.apply_action(no_action, no_action, no_action, no_action)
         for i in range(fcfg.len):
+            if i < len(self.action_queue):
+                forecast_model.apply_action(*self._action_amounts(self._decode_action(self.action_queue[i])))
+            else:
+                forecast_model.apply_action(no_action, no_action, no_action, no_action)
             drv = self.inputdataprovider(future_doy)
             dates = self.start_dates + np_curr_doy
 
@@ -397,6 +432,8 @@ class WofostEnv:
         return obs
 
     def _get_reward(self, action: torch.Tensor) -> torch.Tensor:
+        """Yield term from the current model state; cost term from ``action``, the
+        action chosen this step (not the delayed one being executed)."""
 
         if self.reward_model == "unlimited":
             return (self.model.get_output(va=["WSO"]).squeeze() - self._curr_yield).clamp(min=0.0) / 1000
