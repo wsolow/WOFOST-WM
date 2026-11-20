@@ -1,0 +1,15 @@
+python3 -m rl.eval.eval_new_domain --exp_dir _experiments/intv7/daily_reduced/default/idaho_lag7 --crop_dir _config/_crop_config/nitro_mod
+python3 -m rl.eval.eval_new_domain --exp_dir _experiments/intv7/daily_reduced/default/idaho_lag7 --crop_dir _config/_crop_config/pheno_mod
+python3 -m rl.eval.eval_new_domain --exp_dir _experiments/intv7/daily_reduced/default/idaho_lag7 --crop_dir _config/_crop_config/water_mod
+
+python3 -m rl.eval.eval_new_domain --exp_dir _experiments/intv7/daily_reduced2/default/idaho_lag7 --crop_dir _config/_crop_config/nitro_mod
+python3 -m rl.eval.eval_new_domain --exp_dir _experiments/intv7/daily_reduced2/default/idaho_lag7 --crop_dir _config/_crop_config/pheno_mod
+python3 -m rl.eval.eval_new_domain --exp_dir _experiments/intv7/daily_reduced2/default/idaho_lag7 --crop_dir _config/_crop_config/water_mod
+
+python3 -m rl.eval.eval_new_domain --exp_dir _experiments/intv7/daily_reduced3/default/idaho_lag7 --crop_dir _config/_crop_config/nitro_mod
+python3 -m rl.eval.eval_new_domain --exp_dir _experiments/intv7/daily_reduced3/default/idaho_lag7 --crop_dir _config/_crop_config/pheno_mod
+python3 -m rl.eval.eval_new_domain --exp_dir _experiments/intv7/daily_reduced3/default/idaho_lag7 --crop_dir _config/_crop_config/water_mod
+
+python3 -m rl.eval.eval_new_domain --exp_dir _experiments/intv7/daily_reduced4/default/idaho_lag7 --crop_dir _config/_crop_config/nitro_mod
+python3 -m rl.eval.eval_new_domain --exp_dir _experiments/intv7/daily_reduced4/default/idaho_lag7 --crop_dir _config/_crop_config/pheno_mod
+python3 -m rl.eval.eval_new_domain --exp_dir _experiments/intv7/daily_reduced4/default/idaho_lag7 --crop_dir _config/_crop_config/water_mod

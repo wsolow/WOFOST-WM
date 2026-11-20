@@ -8,7 +8,7 @@ FConfig:
     input_vars: [TRA, EVWMX, EVSMX, RD]
     output_vars: [SM]
     obs: all
-    len: 7
+    len: 14
 WConfig:
   latitude: 43.5
   longitude: -113.5

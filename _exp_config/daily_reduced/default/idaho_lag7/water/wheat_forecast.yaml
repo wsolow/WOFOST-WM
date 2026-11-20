@@ -25,6 +25,6 @@ EnvConfig:
   normalize_obs: true
   past_weather: avg
   future_weather: avg
-  future_weather_len: 7
+  future_weather_len: 14
   future_weather_noise: 0.0
   reward_model: diffcost
