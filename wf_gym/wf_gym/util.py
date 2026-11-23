@@ -26,7 +26,7 @@ def build_env(env_config: str, override_cfg: DictConfig, log_dir: str) -> Wofost
         yaml.safe_dump(OmegaConf.to_container(model_cfg, resolve=True), f)
     with open(f"{log_dir}/configs/forecast_model.yaml", "w") as f:
         yaml.safe_dump(OmegaConf.to_container(forecast_cfg, resolve=True), f)
-    return create_wf_env("wf-v0", env_cfg, wrap="rsl_rl")
+    return create_wf_env(env_cfg.EnvConfig.task, env_cfg, wrap="rsl_rl")
 
 
 def load_env(log_dir: str, num_envs: int, override_cfg: DictConfig) -> tuple[WofostEnv, DictConfig]:
@@ -38,7 +38,7 @@ def load_env(log_dir: str, num_envs: int, override_cfg: DictConfig) -> tuple[Wof
     merged_cfg = OmegaConf.merge(OmegaConf.structured(Config), cfg, model_cfg, forecast_cfg)
     env_cfg = merge_env_configs(merged_cfg, override_cfg)
 
-    return create_wf_env("wf-v0", env_cfg, wrap="rsl_rl"), env_cfg
+    return create_wf_env(env_cfg.EnvConfig.task, env_cfg, wrap="rsl_rl"), env_cfg
 
 
 def load_forecast_params(cfg: DictConfig) -> DictConfig:
@@ -284,6 +284,7 @@ class WCfg:
 
 @dataclass
 class EnvCfg:
+    task: str = "wf-v0"  # wf-v0, sample-wf-v0
     num_envs: int | None = None
     seed: int | None = None
     device: str | None = None
@@ -307,10 +308,30 @@ class EnvCfg:
 
 
 @dataclass
+class MeasCfg:
+    """Measure-or-not settings used by SampleWofostEnv (task: sample-wf-v0)."""
+
+    measure_vars: list[str] = field(default_factory=list)  # subset of WConfig.crop_output
+    action_mode: str = "joint"  # joint (fert + measure each step) | exclusive (fert OR measure)
+    measure_all: bool = False  # a single action reveals all measure_vars
+    noisy: bool = False  # adds a cheaper noisy-measure level
+    costs: dict[str, float] = field(default_factory=dict)  # exact measurement cost, pre-scaling reward units
+    noisy_costs: dict[str, float] = field(default_factory=dict)  # noisy measurement cost
+    noise_std: dict[str, float] = field(default_factory=dict)  # std of noisy measurement, raw units
+    cost_multiplier: float = 1.0
+    fill: str = "placeholder"  # placeholder | last (hold the last measured value)
+    mask_value: float = 0.0  # value of unmeasured vars (normalized space if normalize_obs)
+    obs_mask: bool = True  # append binary measured-this-step flags
+    obs_age: bool = False  # append steps since last measurement
+    reveal_on_reset: bool = True  # first obs of an episode is fully observed
+
+
+@dataclass
 class Config:
     MConfig: MCfg = field(default_factory=MCfg)
     FConfig: dict[str, FCfg] = field(default_factory=dict)
     WConfig: WCfg = field(default_factory=WCfg)
     EnvConfig: EnvCfg = field(default_factory=EnvCfg)
+    MeasureConfig: MeasCfg = field(default_factory=MeasCfg)
     MParams: MPCfg = field(default_factory=MPCfg)
     FParams: dict[str, MPCfg] = field(default_factory=dict)
