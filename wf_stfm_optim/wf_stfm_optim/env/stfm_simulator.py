@@ -20,7 +20,7 @@ from wf_engine.util import get_models
 from wf_gym.envs.base_env import BaseEnv
 
 import wf_engine
-from wf_stfm_optim.optim.params import ParamSpace
+from wf_stfm_optim.env.params import ParamSpace
 
 _MODELS = None
 

@@ -15,9 +15,9 @@ import torch
 from wf_stfm_optim.data import DataRecorder, StfmDataset, Trajectories, rollout
 from wf_stfm_optim.data.data_correction import NoCorrection, StateCorrector
 from wf_stfm_optim.data.dataset_noise import NoNoise, ObservationNoise
+from wf_stfm_optim.env.params import ParamSpace
 from wf_stfm_optim.env.stfm_simulator import StfmSimulator, true_inputs
 from wf_stfm_optim.optim.loss import output_scale
-from wf_stfm_optim.optim.params import ParamSpace
 from wf_stfm_optim.samplers.base import DayContext, Sampler, SeasonContext
 
 

@@ -26,7 +26,7 @@ from wf_gym.policies.policy import create_policy
 from wf_gym.util import load_env
 from wf_stfm_optim.data import StfmDataset
 from wf_stfm_optim.env import StfmEnv, StfmSimulator
-from wf_stfm_optim.optim.params import ParamSpace
+from wf_stfm_optim.env.params import ParamSpace
 from wf_stfm_optim.stfm_pipeline import StfmLoop
 
 from rl.eval.eval_new_domain import STFM, domain_overrides
