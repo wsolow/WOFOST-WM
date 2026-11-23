@@ -74,6 +74,11 @@ class BaseEnv:
         self._curr_yield = torch.zeros(size=(self.num_envs,), device=self.device)
         self._weather_out = None
         self._rollout_advantage = torch.zeros(self.num_envs, device=self.device)
+        # Optional per-day hook ``fn(day_in_step, dates, drv)`` called after the true model
+        # integrates on the real trajectory (not during rollouts). Used for data collection.
+        self.day_callback = None
+        # (N, P, K, W) amounts applied at the start of the current step
+        self._last_executed_amounts = None
 
         self._configure_spaces()
         if not hasattr(self, "ctrl_action_space"):
@@ -219,6 +224,7 @@ class BaseEnv:
         chosen = self._decode_action(ctrl_action)
         self.action_queue.append(ctrl_action.clone())
         executed = self._decode_action(self.action_queue.popleft())
+        self._last_executed_amounts = torch.stack(self._action_amounts(executed), dim=-1)
         if self.rollout:
             self._rollout_advantage = self._rollout_model(executed)
         # Save current yield
@@ -273,6 +279,8 @@ class BaseEnv:
             # Run the model and the forecasting model on the true data
             self.model.calc_rates(dates, self._drv)
             self.model.integrate(dates, 1.0)
+            if run_forecast and self.day_callback is not None:
+                self.day_callback(i, dates, self._drv)
             if run_forecast:
                 for name, forecast_model in self.forecast_models.items():
                     forecast_input = self._forecast_input(self.forecast_cfgs[name])

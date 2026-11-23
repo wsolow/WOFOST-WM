@@ -20,3 +20,4 @@ _hpc_experiments/
 **/__pycache__/
 
 **events.out.tfevents
+_data/
