@@ -74,8 +74,8 @@ class BaseEnv:
         self._curr_yield = torch.zeros(size=(self.num_envs,), device=self.device)
         self._weather_out = None
         self._rollout_advantage = torch.zeros(self.num_envs, device=self.device)
-        # Optional per-day hook ``fn(day_in_step, dates, drv)`` called after the true model
-        # integrates on the real trajectory (not during rollouts). Used for data collection.
+        # Optional per-day hook ``fn(day_in_step, dates, drv)`` called after the true model and
+        # the forecasting models integrate on the real trajectory (not during rollouts).
         self.day_callback = None
         # (N, P, K, W) amounts applied at the start of the current step
         self._last_executed_amounts = None
@@ -140,9 +140,16 @@ class BaseEnv:
         forecast block (e.g. measurement flags)."""
         return torch.empty((0, 2), device=self.device)
 
-    def reset(self, year_range: tuple[int]) -> tuple[torch.Tensor, dict]:
-        """Reset the environment."""
-        self.start_dates = self._build_dates_deterministic(year_range[0], year_range[1])
+    def reset(self, year_range: tuple[int] | None = None, years=None) -> tuple[torch.Tensor, dict]:
+        """Reset the environment.
+
+        Either ``year_range`` (inclusive, one env per year) or an explicit sequence of
+        ``years`` (one per env, need not be contiguous) selects the season start dates.
+        """
+        if years is not None:
+            self.start_dates = self._build_dates_from_years(years)
+        else:
+            self.start_dates = self._build_dates_deterministic(year_range[0], year_range[1])
         assert len(self.start_dates) == self.num_envs, f"Number of dates must be equal to {self.num_envs}"
         self.curr_doy = torch.zeros(self.num_envs, device=self.device, dtype=torch.int32)
         self.curr_ep_step = torch.zeros(self.num_envs, device=self.device)
@@ -154,10 +161,26 @@ class BaseEnv:
             forecast_model.reset()
         self.inputdataprovider.reset(self.start_dates, torch.arange(self.num_envs, device=self.device))
         self._drv = self.inputdataprovider(self.curr_doy)
+        self._fill_weather_out(torch.ones(self.num_envs, device=self.device, dtype=torch.bool))
         for i in range(self.lag_time):
             self.action_queue[i] = self._zero_action()
         self._on_reset(torch.ones((self.num_envs,), device=self.device, dtype=torch.bool))
         return self._get_obs(), {}
+
+    def _fill_weather_out(self, inds: torch.Tensor) -> None:
+        """Fill the past-weather buffer of the envs in ``inds`` (bool mask) with their
+        start-day weather, so a new season's first observation never sees the previous
+        season. Uses ``self._drv``, read right after the weather provider was reset.
+        The buffer keeps its usual (action_interval, num_envs, vars) shape, which every
+        ``past_weather`` mode expects.
+        """
+        start = torch.stack([getattr(self._drv, k) for k in self.weather_output], dim=-1)  # (E, V)
+        if self._weather_out is None:
+            self._weather_out = start.unsqueeze(0).repeat(self.action_interval, 1, 1)
+            return
+        # Out-of-place so buffers held elsewhere (e.g. snapshots) are never mutated
+        mask = inds.to(torch.bool).view(1, -1, 1)
+        self._weather_out = torch.where(mask, start.unsqueeze(0).to(self._weather_out.dtype), self._weather_out)
 
     def _zero_action(self) -> torch.Tensor:
         """A batched no-op control action in the raw (pre-decode) action format."""
@@ -195,6 +218,7 @@ class BaseEnv:
 
         self.inputdataprovider.reset(self.start_dates, inds)
         self._drv = self.inputdataprovider(self.curr_doy)
+        self._fill_weather_out(inds)
 
         # Clear pending actions for the reset envs. Out-of-place so tensors held
         # elsewhere (e.g. the PPO transition buffer) are never mutated.
@@ -279,13 +303,14 @@ class BaseEnv:
             # Run the model and the forecasting model on the true data
             self.model.calc_rates(dates, self._drv)
             self.model.integrate(dates, 1.0)
-            if run_forecast and self.day_callback is not None:
-                self.day_callback(i, dates, self._drv)
             if run_forecast:
                 for name, forecast_model in self.forecast_models.items():
                     forecast_input = self._forecast_input(self.forecast_cfgs[name])
                     forecast_model.calc_rates(dates, self._drv, forecast_input)
                     forecast_model.integrate(dates, forecast_input, 1.0)
+                # After the true and forecasting models have both integrated this day
+                if self.day_callback is not None:
+                    self.day_callback(i, dates, self._drv)
 
             self.curr_doy = self.curr_doy + 1
             self.np_curr_doy = self.np_curr_doy + 1
@@ -560,6 +585,11 @@ class BaseEnv:
         date_strs = [f"{y:04d}-{self.start_month:02d}-{self.start_day:02d}" for y in chosen_years]
         dates = np.array(date_strs, dtype="datetime64[D]")
         return dates
+
+    def _build_dates_from_years(self, years) -> np.ndarray:
+        """One datetime64[D] start date per year, at the configured start month/day."""
+        date_strs = [f"{int(y):04d}-{self.start_month:02d}-{self.start_day:02d}" for y in years]
+        return np.array(date_strs, dtype="datetime64[D]")
 
     def _build_dates(self, num_envs: int, month: int, day: int, start_year, end_year) -> np.ndarray:
         """

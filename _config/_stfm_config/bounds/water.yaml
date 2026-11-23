@@ -1,0 +1,14 @@
+# Absolute search bounds for Forecast_WaterbalanceFD_TensorBatch FParams (IFUNRN is discrete, not fitted).
+# The model expects SMW < SMLIM < SMFCF < SM0; out-of-order candidates are clamped by the model.
+SMFCF: [0.30, 0.55]
+SM0: [0.40, 0.65]
+SMW: [0.05, 0.35]
+SMLIM: [0.20, 0.50]
+CRAIRC: [0.03, 0.15]
+SOPE: [0.1, 2.0]
+KSUB: [0.05, 2.0]
+RDMSOL: [40.0, 150.0]
+SSMAX: [0.0, 2.0]
+SSI: [0.0, 2.0]
+WAV: [0.0, 20.0]
+NOTINF: [0.0, 1.0]

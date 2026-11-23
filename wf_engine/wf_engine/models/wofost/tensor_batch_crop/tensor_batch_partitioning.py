@@ -132,10 +132,10 @@ class Partitioning_NPK_TensorBatch(BatchTensorModel):
         self._THRESHOLD_N_FLAG[inds] = False
         self._THRESHOLD_N[inds] = 0.0
 
-        s.FR[inds] = FR
-        s.FL[inds] = FL
-        s.FS[inds] = FS
-        s.FO[inds] = FO
+        s.FR[inds] = FR[inds]
+        s.FL[inds] = FL[inds]
+        s.FS[inds] = FS[inds]
+        s.FO[inds] = FO[inds]
 
         self.states._update_kiosk()
 

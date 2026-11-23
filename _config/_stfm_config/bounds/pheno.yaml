@@ -1,0 +1,23 @@
+# Absolute search bounds for Forecast_Phenology_TensorBatch FParams (IDSL, DTBEM are discrete, not fitted).
+TBASEM: [-5.0, 5.0]
+TEFFMX: [20.0, 35.0]
+TSUMEM: [30.0, 250.0]
+DLO: [12.0, 20.0]
+DLC: [5.0, 12.0]
+TSUM1: [300.0, 900.0]
+TSUM2: [800.0, 1600.0]
+TSUM3: [400.0, 1000.0]
+DTSMTB:
+  x0: [-5.0, 5.0]
+  dx: [5.0, 40.0]
+  y: [0.0, 40.0]
+DVSI: [0.0, 0.0]       # fixed
+DVSM: [1.5, 2.5]
+DVSEND: [2.5, 3.5]
+VERNBASE: [3.0, 15.0]
+VERNSAT: [20.0, 80.0]
+VERNDVS: [0.1, 0.5]
+VERNRTB:
+  x0: [-12.0, -4.0]
+  dx: [1.0, 10.0]
+  y: [0.0, 1.0]

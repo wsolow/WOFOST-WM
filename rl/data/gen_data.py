@@ -1,6 +1,6 @@
 """Roll out a policy in a crop domain and save daily trajectories for STFM fitting.
 
-    python -m rl.eval.gen_data \
+    python -m rl.data.gen_data \
       --log_dir _experiments/.../stfm/nitro/20261103_162732 \
       --crop_dir _config/_crop_config/nitro_mod --ys 2011 --ye 2015
 
@@ -40,10 +40,10 @@ import json
 from pathlib import Path
 
 import numpy as np
-import torch
 from omegaconf import OmegaConf
 from wf_gym.policies.policy import create_policy
 from wf_gym.util import load_env
+from wf_stfm_optim.recorder import collect_episode
 
 from rl.eval.eval_new_domain import STFM, domain_overrides
 from rl.eval.eval_util import add_common_eval_args, best_checkpoint
@@ -79,52 +79,6 @@ def parse_args() -> argparse.Namespace:
 
 def _dedupe(names) -> list[str]:
     return list(dict.fromkeys(names))
-
-
-@torch.no_grad()
-def collect_episode(env, policy, years: tuple[int, int], crop_vars, weather_vars, max_steps: int) -> dict:
-    base = env.unwrapped
-    days = {"crop": [], "weather": [], "actions_applied": [], "dates": [], "step_start": []}
-
-    def record(day_in_step, dates, drv):
-        days["crop"].append(base.model.get_output(va=crop_vars).cpu().numpy())
-        days["weather"].append(torch.stack([getattr(drv, k) for k in weather_vars], dim=-1).cpu().numpy())
-        applied = base._last_executed_amounts
-        days["actions_applied"].append(
-            applied.cpu().numpy() if day_in_step == 0 else np.zeros(applied.shape, dtype=np.float32)
-        )
-        days["step_start"].append(day_in_step == 0)
-        days["dates"].append(np.datetime_as_string(np.asarray(dates, dtype="datetime64[D]")))
-
-    env.reset(years)
-    # Same policy reset as rl.util.run_episode_with_years
-    policy_module = getattr(policy, "__self__", None)
-    if policy_module is not None and hasattr(policy_module, "reset"):
-        policy_module.reset()
-    if hasattr(policy, "reset"):
-        policy.reset()
-
-    init_crop = base.model.get_output(va=crop_vars).cpu().numpy()
-    obs = env.get_observations()
-    rewards, actions_chosen = [], []
-    base.day_callback = record
-    try:
-        for _ in range(max_steps):
-            action = policy(obs)
-            obs, rew, dones, _ = env.step(action, auto_reset=False)
-            # Keep the final step: it holds the end-of-season state.
-            rewards.append(rew.cpu().numpy())
-            actions_chosen.append(base.true_action(action).cpu().numpy())
-            if bool(torch.as_tensor(dones).any()):
-                break
-    finally:
-        base.day_callback = None
-
-    out = {k: np.stack(v) for k, v in days.items()}
-    out["init_crop"] = init_crop
-    out["rewards"] = np.stack(rewards)
-    out["actions_chosen"] = np.stack(actions_chosen)
-    return out
 
 
 def main() -> None:
@@ -166,7 +120,7 @@ def main() -> None:
 
     episodes = []
     for ep in range(args.num_episodes):
-        data = collect_episode(env, policy, (args.ys, args.ye), crop_vars, weather_vars, args.max_steps)
+        data = collect_episode(env, policy, years, crop_vars, weather_vars, args.max_steps)
         print(
             f"[INFO][DATA] Episode {ep}: {data['crop'].shape[0]} days, {data['rewards'].shape[0]} steps, "
             f"reward={data['rewards'].sum(axis=0).mean():.2f}"

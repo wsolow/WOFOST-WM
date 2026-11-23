@@ -1,0 +1,30 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "wf_stfm_optim"
+version = "1.0.0"
+dependencies = ["numpy", "optuna", "tensorboard", "torch", "wf_engine", "wf_gym"]
+requires-python = ">=3.10"
+authors = [
+  {name = "Will Solow", email = "soloww@oregonstate.edu"},
+]
+maintainers = [
+  {name = "Will Solow", email = "soloww@oregonstate.edu"}
+]
+description = "STFM Optimization Pipeline for WofostGym Environment"
+readme = "README.md"
+license = {file = "LICENSE.md"}
+keywords = ["WOFOST", "engine"]
+classifiers = [
+  "Development Status :: 4 - Beta",
+  "Programming Language :: Python"
+]
+
+[tool.uv.sources]
+wf_engine = { path = "../wf_engine", editable = true }
+wf_gym = { path = "../wf_gym", editable = true }
+
+[project.urls]
+

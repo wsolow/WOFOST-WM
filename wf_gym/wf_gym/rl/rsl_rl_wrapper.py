@@ -61,5 +61,5 @@ class WfRslRlEnv(VecEnv):
 
         return TensorDict({"policy": obs}), rewards, term | trunc, info
 
-    def reset(self, year_range: tuple[int]) -> None:
-        self._env.reset(year_range)
+    def reset(self, year_range: tuple[int] | None = None, years=None) -> None:
+        self._env.reset(year_range, years=years)
