@@ -5,7 +5,7 @@ b. ``ParameterInformation``   expected drop in parameter variance from sampling 
 c. ``DecisionDisagreement``   how much the frozen policy's action depends on which particle's forecast it sees
 d. ``EventTrigger``           heuristic: days after an N/W application or heavy rain
 
-Scores a-c step a ``ParticleSTFM`` (particles fixed for the season) through the day
+Scores a-c step a ``ParticleStfm`` (particles fixed for the season) through the day
 before scoring. Outputs are normalized by their state range.
 """
 
@@ -13,10 +13,10 @@ from __future__ import annotations
 
 import torch
 
-from wf_stfm_optim.loss import output_scale
+from wf_stfm_optim.env.stfm_simulator import ParticleStfm
+from wf_stfm_optim.optim.loss import output_scale
 from wf_stfm_optim.samplers.base import DayContext, Score, SeasonContext
 from wf_stfm_optim.samplers.policy_probe import PolicyProbe
-from wf_stfm_optim.simulator import ParticleSTFM
 
 
 class ConstantScore(Score):
@@ -34,7 +34,7 @@ class ParticleScore(Score):
         if season.particles is None:
             raise ValueError(f"{type(self).__name__} needs particles from the optimizer")
         thetas, weights = season.particles
-        self.particles = ParticleSTFM(season.simulator, thetas, weights, season.num_envs)
+        self.particles = ParticleStfm(season.simulator, thetas, weights, season.num_envs)
         self.particles.reset()
         self.thetas = torch.as_tensor(thetas, dtype=torch.float32, device=season.base_env.device)
         self.w = self.particles.weights / self.particles.weights.sum()

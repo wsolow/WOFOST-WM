@@ -2,7 +2,7 @@
 
 A ``Trajectories`` holds one batch of seasons in the ``rl/data/gen_data.py`` layout
 (D days, N parallel seasons) plus which days had their STFM outputs sampled.
-``STFMDataset`` concatenates batches along the season axis so one batched replay
+``StfmDataset`` concatenates batches along the season axis so one batched replay
 covers all data.
 """
 
@@ -89,7 +89,7 @@ class Trajectories:
         )
 
 
-class STFMDataset:
+class StfmDataset:
     """All trajectories collected so far, for one STFM (fixed input/output variables)."""
 
     def __init__(self, input_vars: list[str], output_vars: list[str]):
@@ -127,7 +127,7 @@ class STFMDataset:
         self._stacked = None
 
     @classmethod
-    def from_npz(cls, paths, input_vars, output_vars) -> STFMDataset:
+    def from_npz(cls, paths, input_vars, output_vars) -> StfmDataset:
         ds = cls(input_vars, output_vars)
         for path in [paths] if isinstance(paths, str) else paths:
             for traj in load_npz(path, output_vars):
@@ -139,8 +139,8 @@ class STFMDataset:
         if not self.trajs:
             raise ValueError("Empty dataset")
         if self._stacked is None or self._stacked["device"] != str(device):
-            cat = lambda xs: np.concatenate(xs, axis=1)  # noqa: E731
-            T = lambda a: torch.as_tensor(a, device=device, dtype=torch.float32)  # noqa: E731
+            cat = lambda xs: np.concatenate(xs, axis=1)
+            T = lambda a: torch.as_tensor(a, device=device, dtype=torch.float32)
             ref = self.trajs[0]
             self._stacked = {
                 "device": str(device),
@@ -164,7 +164,7 @@ class STFMDataset:
         """
         ref = self.trajs[0]
         crop_vars = list(dict.fromkeys(self.input_vars + self.output_vars))
-        cat = lambda name: np.concatenate([getattr(t, name) for t in self.trajs], axis=1)  # noqa: E731
+        cat = lambda name: np.concatenate([getattr(t, name) for t in self.trajs], axis=1)
         np.savez_compressed(
             path,
             crop=np.concatenate([t.crop_values(crop_vars) for t in self.trajs], axis=1),
@@ -183,7 +183,7 @@ class STFMDataset:
 
 
 def load_npz(path: str, output_vars) -> list[Trajectories]:
-    """Read a ``gen_data`` (or ``STFMDataset.save``) file; one Trajectories per episode."""
+    """Read a ``gen_data`` (or ``StfmDataset.save``) file; one Trajectories per episode."""
     d = np.load(path, allow_pickle=False)
     meta = json.loads(str(d["meta"])) if "meta" in d.files else {}
     crop_vars = [str(v) for v in d["crop_vars"]]

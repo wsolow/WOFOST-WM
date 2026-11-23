@@ -71,7 +71,7 @@ class LoopCfg:
 
 
 @dataclass
-class STFMConfig:
+class StfmConfig:
     params: ParamCfg = field(default_factory=ParamCfg)
     optim: OptimCfg = field(default_factory=OptimCfg)
     sampler: SamplerCfg = field(default_factory=SamplerCfg)
@@ -80,7 +80,7 @@ class STFMConfig:
 
 
 def load_config(path: str | None = None, overrides: list[str] | None = None) -> DictConfig:
-    cfg = OmegaConf.structured(STFMConfig)
+    cfg = OmegaConf.structured(StfmConfig)
     if path is not None:
         cfg = OmegaConf.merge(cfg, OmegaConf.load(path))
     if overrides:

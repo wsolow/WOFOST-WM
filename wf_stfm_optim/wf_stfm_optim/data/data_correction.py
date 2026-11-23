@@ -21,12 +21,7 @@ class NoCorrection(StateCorrector):
 
 
 class DirectInsertion(StateCorrector):
-    """Overwrite each output state with its sampled value where ``mask``.
-
-    Only right for outputs that are prognostic states (e.g. NAVAIL, DVS). Derived outputs
-    (e.g. SM = WC / RD in the water balance) are overwritten again at the next integrate
-    and need a model-specific corrector.
-    """
+    """Overwrite each output state with its sampled value where ``mask``."""
 
     def apply(self, forecast_model, mask, values, output_vars):
         states = forecast_model.states

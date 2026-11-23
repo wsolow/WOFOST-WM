@@ -24,21 +24,15 @@ import numpy as np
 from omegaconf import OmegaConf
 from wf_gym.policies.policy import create_policy
 from wf_gym.util import load_env
+from wf_stfm_optim.data import StfmDataset
+from wf_stfm_optim.env import StfmEnv, StfmSimulator
+from wf_stfm_optim.optim.params import ParamSpace
+from wf_stfm_optim.stfm_pipeline import StfmLoop
 
 from rl.eval.eval_new_domain import STFM, domain_overrides
 from rl.eval.eval_util import best_checkpoint
 from rl.util import load_policy, load_runner
-from wf_stfm_optim import (
-    STFM_NAMES,
-    ParamSpace,
-    STFMDataset,
-    STFMEnv,
-    STFMLoop,
-    STFMSimulator,
-    build_optimizer,
-    build_sampler,
-    load_config,
-)
+from wf_stfm_optim import STFM_NAMES, build_optimizer, build_sampler, load_config
 
 
 def parse_args():
@@ -49,7 +43,7 @@ def parse_args():
         "--crop_dir", required=True, help="Crop config of the new domain, e.g. _config/_crop_config/nitro_mod"
     )
     parser.add_argument("--history", nargs="*", default=[], help="Historical .npz files from rl/data/gen_data.py")
-    parser.add_argument("--config", default="_config/_stfm_config/default.yaml")
+    parser.add_argument("--config", default="_config/_stfm_optim_config/default.yaml")
     parser.add_argument("--out", help="Output directory (default: _stfm_runs/<crop_dir>/<stfm>/<timestamp>)")
     parser.add_argument("--device", default="cuda")
     parser.add_argument("--rl", action=argparse.BooleanOptionalAction, default=True)
@@ -100,16 +94,16 @@ def main() -> None:
         zero_bounds=list(cfg.params.zero_bounds),
     )
     print(f"[INFO][STFM] Fitting {space.dim} coordinates of {len(space.names)} {stfm} FParams")
-    sim = STFMSimulator(fcfg.model, fcfg.input_vars, fcfg.output_vars, base_params, space, args.device)
+    sim = StfmSimulator(fcfg.model, fcfg.input_vars, fcfg.output_vars, base_params, space, args.device)
 
     crop_vars = list(env_cfg.WConfig.crop_output) + ["WSO"]
     weather_vars = list(env_cfg.WConfig.weather_input)
-    online = STFMEnv(env, space, sim, crop_vars, weather_vars, fname, cfg.loop.max_steps)
-    evaluator = STFMEnv(eval_env, space, sim, crop_vars, weather_vars, fname, cfg.loop.max_steps)
+    online = StfmEnv(env, space, sim, crop_vars, weather_vars, fname, cfg.loop.max_steps)
+    evaluator = StfmEnv(eval_env, space, sim, crop_vars, weather_vars, fname, cfg.loop.max_steps)
 
-    dataset = STFMDataset(fcfg.input_vars, fcfg.output_vars)
+    dataset = StfmDataset(fcfg.input_vars, fcfg.output_vars)
     for path in args.history:
-        for traj in STFMDataset.from_npz(path, fcfg.input_vars, fcfg.output_vars).trajs:
+        for traj in StfmDataset.from_npz(path, fcfg.input_vars, fcfg.output_vars).trajs:
             dataset.add(traj)
     if args.history:
         print(
@@ -140,7 +134,7 @@ def main() -> None:
     )
     print(f"[INFO][STFM] Writing to {out}; initial param error {np.sqrt(np.mean((theta0 - theta_true) ** 2)):.4f}")
 
-    loop = STFMLoop(
+    loop = StfmLoop(
         online,
         evaluator,
         policy,

@@ -1,4 +1,4 @@
-"""Daily recording of policy rollouts (shared by ``rl/data/gen_data.py`` and the STFM loop)."""
+"""Daily recording of policy rollouts"""
 
 from __future__ import annotations
 
@@ -8,8 +8,8 @@ import numpy as np
 import torch
 
 
-class EpisodeRecorder:
-    """``BaseEnv.day_callback`` that records true-model variables, drivers and executed actions."""
+class DataRecorder:
+    """Class to hook into day_callback that records true-model variables, drivers and executed actions."""
 
     def __init__(self, base_env, crop_vars: Sequence[str], weather_vars: Sequence[str]):
         self.base = base_env
@@ -24,7 +24,7 @@ class EpisodeRecorder:
     def reset(self) -> None:
         self.days = {"crop": [], "weather": [], "actions_applied": [], "dates": [], "step_start": []}
         self.init_crop = self.base.model.get_output(va=self.crop_vars).cpu().numpy()
-        self.last_crop = None  # (E, Vc) tensor of the day just recorded
+        self.last_crop = None
 
     def __call__(self, day_in_step: int, dates, drv) -> None:
         self.last_crop = self.base.model.get_output(va=self.crop_vars)
@@ -89,7 +89,7 @@ def rollout(
 
 def collect_episode(env, policy, years: Sequence[int], crop_vars, weather_vars, max_steps: int = 1000) -> dict:
     """Record one season per env; returns the ``gen_data`` array dict."""
-    recorder = EpisodeRecorder(env.unwrapped, crop_vars, weather_vars)
+    recorder = DataRecorder(env.unwrapped, crop_vars, weather_vars)
     rewards, actions_chosen = rollout(env, policy, years, recorder, max_steps, on_reset=recorder.reset)
     out = recorder.arrays()
     out["rewards"] = rewards

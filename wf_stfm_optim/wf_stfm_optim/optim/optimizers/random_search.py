@@ -3,11 +3,10 @@
 from __future__ import annotations
 
 import numpy as np
+from wf_stfm_optim.optim.optimizers.base import Objective, StfmOptimizer, TopKParticles
 
-from wf_stfm_optim.optimizers.base import Objective, STFMOptimizer, TopKParticles
 
-
-class RandomSearch(TopKParticles, STFMOptimizer):
+class RandomSearch(TopKParticles, StfmOptimizer):
     def __init__(self, dim: int, cfg):
         super().__init__(dim, cfg)
         self._evaluated = []

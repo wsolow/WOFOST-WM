@@ -9,11 +9,11 @@ from pathlib import Path
 import numpy as np
 from omegaconf import OmegaConf
 
-from wf_stfm_optim.correction import build_corrector
-from wf_stfm_optim.data import STFMDataset
-from wf_stfm_optim.env import STFMEnv
-from wf_stfm_optim.noise import build_noise
-from wf_stfm_optim.optimizers.base import STFMOptimizer
+from wf_stfm_optim.data import StfmDataset
+from wf_stfm_optim.data.data_correction import build_corrector
+from wf_stfm_optim.data.dataset_noise import build_noise
+from wf_stfm_optim.env import StfmEnv
+from wf_stfm_optim.optim.optimizers.base import StfmOptimizer
 from wf_stfm_optim.samplers.base import Sampler
 
 
@@ -45,14 +45,14 @@ class RunLogger:
             self.tb.close()
 
 
-class STFMLoop:
+class StfmLoop:
     def __init__(
         self,
-        online: STFMEnv,
-        evaluator: STFMEnv,
+        online: StfmEnv,
+        evaluator: StfmEnv,
         policy,
-        dataset: STFMDataset,
-        optimizer: STFMOptimizer,
+        dataset: StfmDataset,
+        optimizer: StfmOptimizer,
         sampler: Sampler,
         cfg,
         theta0: np.ndarray,

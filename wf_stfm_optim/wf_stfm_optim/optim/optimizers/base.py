@@ -4,16 +4,15 @@ from __future__ import annotations
 
 import numpy as np
 import torch
-
-from wf_stfm_optim.data import STFMDataset
-from wf_stfm_optim.loss import masked_mse, output_scale
-from wf_stfm_optim.simulator import STFMSimulator
+from wf_stfm_optim.data import StfmDataset
+from wf_stfm_optim.env.stfm_simulator import StfmSimulator
+from wf_stfm_optim.optim.loss import masked_mse, output_scale
 
 
 class Objective:
     """Masked loss of unit-space candidates on the current dataset, in batched replays."""
 
-    def __init__(self, sim: STFMSimulator, dataset: STFMDataset, max_models: int = 4096):
+    def __init__(self, sim: StfmSimulator, dataset: StfmDataset, max_models: int = 4096):
         self.sim = sim
         self.data = dataset.stacked(sim.device)
         self.scale = output_scale(sim.output_vars, sim.device)
@@ -31,7 +30,7 @@ class Objective:
         return torch.cat(losses).cpu().numpy().astype(np.float64)
 
 
-class STFMOptimizer:
+class StfmOptimizer:
     """Subclasses implement ``_fit`` and ``particles``.
 
     All vectors live in the unit cube of the ``ParamSpace``.
@@ -48,7 +47,7 @@ class STFMOptimizer:
         """Set the starting point before any data (e.g. the trained, stale FParams)."""
         self.theta = np.clip(np.asarray(theta0, dtype=np.float64), 0.0, 1.0)
 
-    def fit(self, sim: STFMSimulator, dataset: STFMDataset, init: np.ndarray | None = None) -> np.ndarray:
+    def fit(self, sim: StfmSimulator, dataset: StfmDataset, init: np.ndarray | None = None) -> np.ndarray:
         """Refit on all of ``dataset`` and return the best unit vector found."""
         if init is not None:
             self.theta = np.clip(np.asarray(init, dtype=np.float64), 0.0, 1.0)

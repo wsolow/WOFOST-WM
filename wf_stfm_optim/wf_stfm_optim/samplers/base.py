@@ -24,7 +24,7 @@ class SeasonContext:
     policy: object
     num_envs: int
     num_days: int
-    simulator: object  # STFMSimulator
+    simulator: object  # StfmSimulator
     output_vars: list[str]
     input_vars: list[str]
     forecast_name: str = "forecasting"

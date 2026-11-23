@@ -20,7 +20,7 @@ from wf_engine.util import get_models
 from wf_gym.envs.base_env import BaseEnv
 
 import wf_engine
-from wf_stfm_optim.params import ParamSpace
+from wf_stfm_optim.optim.params import ParamSpace
 
 _MODELS = None
 
@@ -32,7 +32,7 @@ def model_registry() -> dict:
     return _MODELS
 
 
-class STFMSimulator:
+class StfmSimulator:
     def __init__(self, model_name: str, input_vars, output_vars, base_params: dict, space: ParamSpace, device):
         self.model_cls = model_registry()[model_name]
         self.model_name = model_name
@@ -52,7 +52,7 @@ class STFMSimulator:
 
     @torch.no_grad()
     def replay(self, data: dict, U: np.ndarray) -> torch.Tensor:
-        """Run P candidates over every season in ``data`` (``STFMDataset.stacked``).
+        """Run P candidates over every season in ``data`` (``StfmDataset.stacked``).
 
         Returns predicted outputs (P, D, N, Vout).
         """
@@ -82,14 +82,14 @@ def true_inputs(base_env, input_vars) -> torch.Tensor:
     return base_env.model.get_output(va=list(input_vars))
 
 
-class ParticleSTFM:
+class ParticleStfm:
     """P candidate STFMs stepped alongside a live env (E envs) through one season.
 
     Fed the same inputs as the env's STFM in ``BaseEnv._run_model``. Copy ``p * E + e``
     is particle ``p`` in env ``e``.
     """
 
-    def __init__(self, simulator: STFMSimulator, thetas: np.ndarray, weights: np.ndarray, num_envs: int):
+    def __init__(self, simulator: StfmSimulator, thetas: np.ndarray, weights: np.ndarray, num_envs: int):
         self.sim = simulator
         self.thetas = np.atleast_2d(thetas)
         self.weights = torch.as_tensor(weights, dtype=torch.float32, device=simulator.device)

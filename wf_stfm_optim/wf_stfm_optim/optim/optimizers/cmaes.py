@@ -9,11 +9,10 @@ clipped points are used in the update.
 from __future__ import annotations
 
 import numpy as np
+from wf_stfm_optim.optim.optimizers.base import Objective, StfmOptimizer
 
-from wf_stfm_optim.optimizers.base import Objective, STFMOptimizer
 
-
-class CMAES(STFMOptimizer):
+class CMAES(StfmOptimizer):
     def __init__(self, dim: int, cfg):
         super().__init__(dim, cfg)
         d = dim

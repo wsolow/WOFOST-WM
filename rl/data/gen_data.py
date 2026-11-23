@@ -43,7 +43,7 @@ import numpy as np
 from omegaconf import OmegaConf
 from wf_gym.policies.policy import create_policy
 from wf_gym.util import load_env
-from wf_stfm_optim.recorder import collect_episode
+from wf_stfm_optim.data import collect_episode
 
 from rl.eval.eval_new_domain import STFM, domain_overrides
 from rl.eval.eval_util import add_common_eval_args, best_checkpoint

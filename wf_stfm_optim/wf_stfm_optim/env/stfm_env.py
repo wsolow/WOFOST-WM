@@ -12,14 +12,13 @@ from collections.abc import Sequence
 import numpy as np
 import torch
 
-from wf_stfm_optim.correction import NoCorrection, StateCorrector
-from wf_stfm_optim.data import STFMDataset, Trajectories
-from wf_stfm_optim.loss import output_scale
-from wf_stfm_optim.noise import NoNoise, ObservationNoise
-from wf_stfm_optim.params import ParamSpace
-from wf_stfm_optim.recorder import EpisodeRecorder, rollout
+from wf_stfm_optim.data import DataRecorder, StfmDataset, Trajectories, rollout
+from wf_stfm_optim.data.data_correction import NoCorrection, StateCorrector
+from wf_stfm_optim.data.dataset_noise import NoNoise, ObservationNoise
+from wf_stfm_optim.env.stfm_simulator import StfmSimulator, true_inputs
+from wf_stfm_optim.optim.loss import output_scale
+from wf_stfm_optim.optim.params import ParamSpace
 from wf_stfm_optim.samplers.base import DayContext, Sampler, SeasonContext
-from wf_stfm_optim.simulator import STFMSimulator, true_inputs
 
 
 def _rng_state() -> dict:
@@ -36,12 +35,12 @@ def _set_rng_state(state: dict) -> None:
         torch.cuda.set_rng_state_all(state["cuda"])
 
 
-class STFMEnv:
+class StfmEnv:
     def __init__(
         self,
         env,
         space: ParamSpace,
-        simulator: STFMSimulator,
+        simulator: StfmSimulator,
         crop_vars: Sequence[str],
         weather_vars: Sequence[str],
         forecast_name: str = "forecasting",
@@ -142,7 +141,7 @@ class STFMEnv:
             plan = self._planning_pass(policy, years, sampler, season)
             _set_rng_state(rng)
 
-        recorder = EpisodeRecorder(self.base, self.crop_vars, self.weather_vars)
+        recorder = DataRecorder(self.base, self.crop_vars, self.weather_vars)
         masks, values, day = [], [], [0]
         V = len(self.output_vars)
 
@@ -197,7 +196,7 @@ class STFMEnv:
                 out["yield"].append(float(traj.crop_values(["WSO"])[..., 0].max(axis=0).mean()))
             out["n_applied"].append(float(traj.actions_applied[..., 0].sum(axis=0).mean()))
             out["w_applied"].append(float(traj.actions_applied[..., 3].sum(axis=0).mean()))
-            ds = STFMDataset(self.input_vars, self.output_vars)
+            ds = StfmDataset(self.input_vars, self.output_vars)
             ds.add(traj)
             data = ds.stacked(self.sim.device)
             preds = self.sim.replay(data, np.asarray(theta)[None])[0]  # (D, N, V)

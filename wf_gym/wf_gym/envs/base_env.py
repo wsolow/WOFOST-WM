@@ -74,9 +74,10 @@ class BaseEnv:
         self._curr_yield = torch.zeros(size=(self.num_envs,), device=self.device)
         self._weather_out = None
         self._rollout_advantage = torch.zeros(self.num_envs, device=self.device)
-        # Optional per-day hook ``fn(day_in_step, dates, drv)`` called after the true model and
-        # the forecasting models integrate on the real trajectory (not during rollouts).
+
+        # Per-day callback hook to inspect model after each integration step.
         self.day_callback = None
+
         # (N, P, K, W) amounts applied at the start of the current step
         self._last_executed_amounts = None
 
@@ -109,18 +110,21 @@ class BaseEnv:
         action chosen this step (not the delayed one being executed)."""
         raise NotImplementedError("The _get_reward method must be implemented in subclasses.")
 
+    def _get_profit(self, action: torch.Tensor) -> torch.Tensor:
+        """Compute the profit from the current model state and the chosen action."""
+        return (
+            ((1 * (self.model.get_output(va=["WSO"]).squeeze() - self._curr_yield)).clamp(min=0.0))
+            - 2 * action[:, 0:3].sum(dim=1)
+            - 1 * action[:, -1:].sum(dim=1)
+        )
+
     @abstractmethod
     def _configure_spaces(self) -> None:
         """Configure the action and observation spaces for the environment."""
         raise NotImplementedError("The _configure_spaces method must be implemented in subclasses.")
 
     def _split_action(self, action: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor | None]:
-        """Split a raw policy action into (control action, auxiliary action).
-
-        The control action (N, P, K, W) is the part that is queued for ``lag_time``
-        and applied to the crop model. The auxiliary action (e.g. a measurement
-        decision) is consumed immediately through ``_post_step``.
-        """
+        """Split a raw policy action into (control action, auxiliary action)."""
         return action, None
 
     def _post_step(self, aux_action: torch.Tensor | None) -> None:
@@ -168,12 +172,7 @@ class BaseEnv:
         return self._get_obs(), {}
 
     def _fill_weather_out(self, inds: torch.Tensor) -> None:
-        """Fill the past-weather buffer of the envs in ``inds`` (bool mask) with their
-        start-day weather, so a new season's first observation never sees the previous
-        season. Uses ``self._drv``, read right after the weather provider was reset.
-        The buffer keeps its usual (action_interval, num_envs, vars) shape, which every
-        ``past_weather`` mode expects.
-        """
+        """Fill the past-weather buffer with start weather"""
         start = torch.stack([getattr(self._drv, k) for k in self.weather_output], dim=-1)  # (E, V)
         if self._weather_out is None:
             self._weather_out = start.unsqueeze(0).repeat(self.action_interval, 1, 1)
@@ -220,8 +219,7 @@ class BaseEnv:
         self._drv = self.inputdataprovider(self.curr_doy)
         self._fill_weather_out(inds)
 
-        # Clear pending actions for the reset envs. Out-of-place so tensors held
-        # elsewhere (e.g. the PPO transition buffer) are never mutated.
+        # Clear pending actions for the reset envs
         for i in range(self.lag_time):
             q = self.action_queue[i]
             mask = inds.view(-1, *([1] * (q.ndim - 1)))
@@ -515,34 +513,6 @@ class BaseEnv:
 
         return obs
 
-    def _get_reward(self, action: torch.Tensor) -> torch.Tensor:
-        """Yield term from the current model state; cost term from ``action``, the
-        action chosen this step (not the delayed one being executed)."""
-
-        if self.reward_model == "unlimited":
-            return (self.model.get_output(va=["WSO"]).squeeze() - self._curr_yield).clamp(min=0.0) / 1000
-        if self.reward_model == "diff":
-            return (
-                (self.model.get_output(va=["WSO"]).squeeze() - self._curr_yield).clamp(min=0.0) - self._drv.WSODIFF
-            ) / 1000
-        if self.reward_model in ("diffcost", "diffcost_rollout"):
-            max_val = 4
-            cirricula = torch.floor_divide(self._resets, 5).clamp(max=max_val)
-            alpha = 100  # * (cirricula / max_val)
-            beta = 5  # * (cirricula / max_val)
-            reward = (
-                (
-                    (1 * (self.model.get_output(va=["WSO"]).squeeze() - self._curr_yield)).clamp(min=0.0)
-                    - self._drv.WSODIFF
-                )
-                - alpha * action[:, 0:3].sum(dim=1)
-                - beta * action[:, -1:].sum(dim=1)
-            ) / 100
-            if self.reward_model == "diffcost_rollout":
-                reward = reward + self.rollout_scale * self._rollout_advantage / 100
-            return reward
-        return torch.zeros((self.num_envs,), device=self.device)
-
     def _get_dones(self) -> tuple[torch.Tensor, torch.Tensor]:
         return False, self.curr_ep_step >= self.max_ep_len
 
@@ -564,21 +534,7 @@ class BaseEnv:
         return obs
 
     def _build_dates_deterministic(self, start_year: int, end_year: int) -> np.ndarray:
-        """
-        Build N datetime64[D] dates with the same month/day, with years chosen
-        randomly (with replacement) from the given range.
-
-        Args:
-            month (int): Month (1-12)
-            day (int): Day of month
-            start_year (int): First year (inclusive)
-            end_year (int): Last year (inclusive)
-            n (int): Number of dates to return
-            seed (int, optional): Seed for reproducibility
-
-        Returns:
-            np.ndarray: Array of length n, dtype datetime64[D] (NaT for invalid dates)
-        """
+        """Build N datetime64[D] dates with the same month/day, with years chosen randomly (with replacement) from the given range."""
 
         chosen_years = np.arange(start_year, end_year + 1)
 
@@ -587,26 +543,10 @@ class BaseEnv:
         return dates
 
     def _build_dates_from_years(self, years) -> np.ndarray:
-        """One datetime64[D] start date per year, at the configured start month/day."""
         date_strs = [f"{int(y):04d}-{self.start_month:02d}-{self.start_day:02d}" for y in years]
         return np.array(date_strs, dtype="datetime64[D]")
 
     def _build_dates(self, num_envs: int, month: int, day: int, start_year, end_year) -> np.ndarray:
-        """
-        Build N datetime64[D] dates with the same month/day, with years chosen
-        randomly (with replacement) from the given range.
-
-        Args:
-            month (int): Month (1-12)
-            day (int): Day of month
-            start_year (int): First year (inclusive)
-            end_year (int): Last year (inclusive)
-            n (int): Number of dates to return
-            seed (int, optional): Seed for reproducibility
-
-        Returns:
-            np.ndarray: Array of length n, dtype datetime64[D] (NaT for invalid dates)
-        """
         step = 1 if end_year >= start_year else -1
         years = np.arange(start_year, end_year + step, step)
 
@@ -617,11 +557,6 @@ class BaseEnv:
         return dates
 
     def _decode_discrete_action(self, action_idx, nvec) -> torch.Tensor:
-        """
-        action_idx: action tensor of shape (num_envs,)
-        nvec: LongTensor of shape (num_slots,)
-        returns: multidiscrete action of shape (num_envs, nvec)
-        """
         cumsum = torch.cumsum(nvec, dim=0)
         offsets = cumsum - nvec
 
@@ -637,6 +572,7 @@ class BaseEnv:
         return actions.scatter_(1, slot, value)
 
     def true_action(self, action) -> torch.Tensor:
+        """Return the true action taken by the agent, which is the decoded action scaled by the fertilizer and irrigation amounts."""
         action, _ = self._split_action(action)
         if isinstance(self.ctrl_action_space, gym.spaces.Discrete):
             action = self._decode_discrete_action(action, self._nvec)

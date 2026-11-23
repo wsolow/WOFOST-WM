@@ -14,11 +14,10 @@ import numpy as np
 import optuna
 from optuna.distributions import FloatDistribution
 from optuna.trial import TrialState
+from wf_stfm_optim.optim.optimizers.base import Objective, StfmOptimizer, TopKParticles
 
-from wf_stfm_optim.optimizers.base import Objective, STFMOptimizer, TopKParticles
 
-
-class BayesOpt(TopKParticles, STFMOptimizer):
+class BayesOpt(TopKParticles, StfmOptimizer):
     def __init__(self, dim: int, cfg):
         super().__init__(dim, cfg)
         self._evaluated = []

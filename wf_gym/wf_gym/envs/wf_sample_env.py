@@ -258,9 +258,6 @@ class SampleWofostEnv(BaseEnv):
         return obs
 
     def _get_reward(self, action: torch.Tensor) -> torch.Tensor:
-        """Yield term from the current model state; cost term from ``action``, the
-        control action chosen this step (not the delayed one being executed), minus
-        the cost of this step's measurements."""
 
         if self.reward_model == "unlimited":
             reward = (self.model.get_output(va=["WSO"]).squeeze() - self._curr_yield).clamp(min=0.0) / 100.0
@@ -269,15 +266,13 @@ class SampleWofostEnv(BaseEnv):
                 (self.model.get_output(va=["WSO"]).squeeze() - self._curr_yield).clamp(min=0.0) - self._drv.WSODIFF
             ) / 100.0
         elif self.reward_model in ("diffcost", "diffcost_rollout"):
-            alpha = 100
-            beta = 5
             reward = (
                 (
                     (1 * (self.model.get_output(va=["WSO"]).squeeze() - self._curr_yield)).clamp(min=0.0)
                     - self._drv.WSODIFF
                 )
-                - alpha * action[:, 0:3].sum(dim=1)
-                - beta * action[:, -1:].sum(dim=1)
+                - 100 * action[:, 0:3].sum(dim=1)
+                - 5 * action[:, -1:].sum(dim=1)
             ) / 100.0
             if self.reward_model == "diffcost_rollout":
                 reward = (reward + self.rollout_scale * self._rollout_advantage) / 100.0

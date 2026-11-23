@@ -14,7 +14,6 @@ Bounds come from an optional yaml (absolute values)::
       dx: [0.005, 5.0]     # bounds for every x increment
       y: [0.0, 1.0]        # bounds for every y value
 
-Anything not listed gets ``v * (1 -/+ rel)`` (``zero_bounds`` when v == 0).
 """
 
 from __future__ import annotations
@@ -31,10 +30,10 @@ DISCRETE_PARAMS = frozenset({"IDSL", "IFUNRN", "DTBEM"})
 
 @dataclass
 class Coord:
-    label: str  # e.g. RNABSORPTION, RNPKRUNOFF.x0, RNPKRUNOFF.dx2, RNPKRUNOFF.y3
-    name: str  # parameter name
-    kind: str  # scalar | x0 | dx | y
-    index: int  # position within the table (dx: i >= 1, y: i >= 0)
+    label: str
+    name: str
+    kind: str
+    index: int
     lo: float
     hi: float
 

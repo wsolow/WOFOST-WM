@@ -1,7 +1,7 @@
 from typing import Any, Literal
 
-from wf_gym.envs.sample_wf_env import SampleWofostEnv
 from wf_gym.envs.wf_env import WofostEnv
+from wf_gym.envs.wf_sample_env import SampleWofostEnv
 from wf_gym.rl import WfRslRlEnv
 
 
