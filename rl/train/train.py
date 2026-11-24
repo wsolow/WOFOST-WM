@@ -24,7 +24,7 @@ def main():
         default="_config/_rl_config/rsl_config.yaml",
         help="Path to the rsl_rl train_cfg yaml.",
     )
-    parser.add_argument("--num_iterations", type=int, default=1000)
+    parser.add_argument("--num_iterations", type=int, default=5000)
     parser.add_argument("--log_dir", type=str, default="exp")
     parser.add_argument("--device", type=str, default="cuda")
     args, remaining = parser.parse_known_args()
