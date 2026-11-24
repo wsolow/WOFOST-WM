@@ -64,7 +64,7 @@ def rollout(
     """Run one season per env (``years[i]`` for env i) until done, keeping the final step.
 
     ``on_reset()`` runs after the env and policy reset, before the first step.
-    Returns per-step rewards (S, E) and chosen action amounts (S, E, 4).
+    Returns per-step profits (S, E) from ``info["profit"]`` and chosen action amounts (S, E, 4).
     """
     base = env.unwrapped
     env.reset(years=list(years))
@@ -72,26 +72,26 @@ def rollout(
     if on_reset is not None:
         on_reset()
     obs = env.get_observations()
-    rewards, actions_chosen = [], []
+    profits, actions_chosen = [], []
     base.day_callback = day_hook
     try:
         for _ in range(max_steps):
             action = policy(obs)
-            obs, rew, dones, _ = env.step(action, auto_reset=False)
-            rewards.append(rew.cpu().numpy())
+            obs, _, dones, info = env.step(action, auto_reset=False)
+            profits.append(info["profit"].cpu().numpy())
             actions_chosen.append(base.true_action(action).cpu().numpy())
             if bool(torch.as_tensor(dones).any()):
                 break
     finally:
         base.day_callback = None
-    return np.stack(rewards), np.stack(actions_chosen)
+    return np.stack(profits), np.stack(actions_chosen)
 
 
 def collect_episode(env, policy, years: Sequence[int], crop_vars, weather_vars, max_steps: int = 1000) -> dict:
     """Record one season per env; returns the ``gen_data`` array dict."""
     recorder = DataRecorder(env.unwrapped, crop_vars, weather_vars)
-    rewards, actions_chosen = rollout(env, policy, years, recorder, max_steps, on_reset=recorder.reset)
+    profits, actions_chosen = rollout(env, policy, years, recorder, max_steps, on_reset=recorder.reset)
     out = recorder.arrays()
-    out["rewards"] = rewards
+    out["profits"] = profits
     out["actions_chosen"] = actions_chosen
     return out

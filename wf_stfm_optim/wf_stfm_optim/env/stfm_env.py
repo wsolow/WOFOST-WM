@@ -168,11 +168,11 @@ class StfmEnv:
                 if plan is not None:
                     sampler.plan(plan)
 
-        rewards, actions_chosen = rollout(self.env, policy, years, hook, self.max_steps, on_reset=on_reset)
+        profits, actions_chosen = rollout(self.env, policy, years, hook, self.max_steps, on_reset=on_reset)
         arrays = recorder.arrays() | {
             "obs_mask": np.stack(masks),
             "obs_values": np.stack(values),
-            "rewards": rewards,
+            "profits": profits,
             "actions_chosen": actions_chosen,
         }
         meta = {"planned_oracle": plan is not None}
@@ -187,11 +187,11 @@ class StfmEnv:
         """
         self.set_stfm_params(theta)
         scale = output_scale(self.output_vars, self.sim.device)
-        out = {"reward": [], "yield": [], "n_applied": [], "w_applied": []}
+        out = {"profit": [], "yield": [], "n_applied": [], "w_applied": []}
         rmse = {v: [] for v in self.output_vars}
         for _ in range(n_episodes):
             traj = self.run_episode(policy, years)
-            out["reward"].append(float(traj.rewards.sum(axis=0).mean()))
+            out["profit"].append(float(traj.profits.sum(axis=0).mean()))
             if "WSO" in traj.crop_vars:
                 out["yield"].append(float(traj.crop_values(["WSO"])[..., 0].max(axis=0).mean()))
             out["n_applied"].append(float(traj.actions_applied[..., 0].sum(axis=0).mean()))
@@ -205,5 +205,5 @@ class StfmEnv:
                 rmse[v].append(float(err[..., i].mean().sqrt()))
         metrics = {k: float(np.mean(v)) for k, v in out.items() if v}
         metrics |= {f"forecast_rmse_{v}": float(np.mean(r)) for v, r in rmse.items()}
-        metrics["reward_std"] = float(np.std(out["reward"]))
+        metrics["profit_std"] = float(np.std(out["profit"]))
         return metrics

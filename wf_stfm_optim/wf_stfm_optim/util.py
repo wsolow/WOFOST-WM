@@ -1,6 +1,6 @@
 """Configuration for the STFM optimization pipeline.
 
-Loaded with OmegaConf from ``_config/_stfm_config/<name>.yaml`` on top of these
+Loaded with OmegaConf from ``_config/_stfm_optim_config/<name>.yaml`` on top of these
 defaults; dotlist overrides (``optim.name=bayesopt``) are applied last.
 """
 
@@ -15,14 +15,14 @@ from omegaconf import DictConfig, OmegaConf
 class ParamCfg:
     names: list[str] | None = None  # FParams to fit (None = all continuous FParams)
     exclude: list[str] = field(default_factory=list)  # removed from ``names``
-    bounds_file: str | None = None  # None = _config/_stfm_config/bounds/<stfm>.yaml if it exists
+    bounds_file: str | None = None  # None = _config/_stfm_optim_config/bounds/<stfm>.yaml if it exists
     rel_bounds: float = 0.5  # default bounds v*(1 -/+ rel) for params not in the bounds file
     zero_bounds: list[float] = field(default_factory=lambda: [0.0, 1.0])  # default for params equal to 0
 
 
 @dataclass
 class OptimCfg:
-    name: str = "cmaes"  # cmaes | bayesopt | random
+    name: str = "cmaes"  # cmaes | bayesopt | random | adam
     iters: int = 20  # optimizer iterations per refit
     popsize: int | None = None  # cmaes/random candidates per iteration (None = 4 + 3 ln d)
     sigma0: float = 0.2  # cmaes initial step size, unit space
@@ -31,6 +31,10 @@ class OptimCfg:
     n_startup: int = 10  # bayesopt random trials before the GP is used
     top_k_warm: int = 5  # bayesopt/random: best previous points re-scored at the next refit
     temperature: float | None = None  # bayesopt/random particle weights softmax(-loss/T); None = loss std
+    lr: float = 0.05  # adam step size, in z space (u = sigmoid(z))
+    n_starts: int = 4  # adam starting points, batched
+    grad_clip: float = 1.0  # adam per-start gradient norm clip
+    reset_moments: bool = True  # adam: reset moment estimates at each refit
     max_models: int = 4096  # cap on batched STFM copies per replay (candidates x trajectories)
     seed: int = 0
 
@@ -45,8 +49,6 @@ class SamplerCfg:
     min_gap: int = 1  # planned: minimum days between planned samples
     num_particles: int = 16  # particles for scores a-c
     obs_std: float = 0.05  # parameter_information: nominal obs std, normalized units
-    event_lags: list[int] = field(default_factory=lambda: [3, 7])  # event: days after an N/W application
-    rain_threshold: float = 1.0  # event: rain (cm/day) that triggers a sample
     seed: int = 0
 
 

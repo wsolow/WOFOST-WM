@@ -148,13 +148,9 @@ class TensorBatchAfgen:
     def __init__(self, tbl_xy: list) -> None:
 
         self.x_list, self.y_list = self._check_x_ascending(tbl_xy)
-        intervals = [
-            list(zip(self.x_list[i], self.x_list[i][1:], self.y_list[i], self.y_list[i][1:]))
-            for i in range(len(self.x_list))
-        ]
-        self.slopes = torch.tensor([[(y2 - y1) / (x2 - x1) for x1, x2, y1, y2 in intb] for intb in intervals]).to(
-            self.x_list.device
-        )
+        # Vectorized (and differentiable w.r.t. the table): same float ops as the former
+        # per-interval Python loop, which rebuilt the slopes with torch.tensor and cut the graph.
+        self.slopes = (self.y_list[:, 1:] - self.y_list[:, :-1]) / (self.x_list[:, 1:] - self.x_list[:, :-1])
 
     def __call__(self, x: torch.Tensor) -> torch.Tensor:
         if x.device != self.x_list.device:

@@ -81,7 +81,7 @@ def _fmt(value) -> str:
     return f"{float(value):.2f}"
 
 
-_METRICS = ("max_yield", "reward", "n_applied", "w_applied")
+_METRICS = ("max_yield", "profit", "n_applied", "w_applied")
 
 
 def _copy_row(group: dict) -> str:
@@ -97,23 +97,23 @@ def _sort_key(name: str, preferred: tuple[str, ...]):
         return (1, name)
 
 
-# Extra spaces before each yield/reward column so a block selection of that pair
+# Extra spaces before each yield/profit column so a block selection of that pair
 # starts in whitespace and does not include the previous column.
 _VALUE_PAD = 8
 
 
 def _is_value_column(header: str) -> bool:
     return (
-        header == "reward"
+        header == "profit"
         or header.endswith("max_yield")
-        or header.endswith("_reward")
+        or header.endswith("_profit")
         or header.endswith("_n_applied")
         or header.endswith("_w_applied")
     )
 
 
 def _write_table(writer, rows: list[list[str]]) -> None:
-    """Left-align text columns and right-align yield/reward columns to a shared width."""
+    """Left-align text columns and right-align yield/profit columns to a shared width."""
     if not rows:
         return
     value_columns = {index for index, header in enumerate(rows[0]) if _is_value_column(header)}
@@ -156,10 +156,10 @@ def evaluate_domains(groups: dict[str, list[str]], crop_dir: Path, args) -> dict
 
         record = {"runs": []}
         for evaluation in EVALUATIONS:
-            max_yield, reward, n_applied, w_applied, n_ok = _mean(by_eval[evaluation])
+            max_yield, profit, n_applied, w_applied, n_ok = _mean(by_eval[evaluation])
             record[evaluation] = {
                 "max_yield": max_yield,
-                "reward": reward,
+                "profit": profit,
                 "n_applied": n_applied,
                 "w_applied": w_applied,
                 "n": n_ok,
@@ -172,7 +172,7 @@ def evaluate_domains(groups: dict[str, list[str]], crop_dir: Path, args) -> dict
                     **{
                         evaluation: {
                             "max_yield": float(by_eval[evaluation][index][0]),
-                            "reward": float(by_eval[evaluation][index][1]),
+                            "profit": float(by_eval[evaluation][index][1]),
                             "n_applied": float(by_eval[evaluation][index][2]),
                             "w_applied": float(by_eval[evaluation][index][3]),
                         }
@@ -197,15 +197,15 @@ def write_domain_csv(path: Path, summary: dict) -> None:
             "variant",
             "stfm",
             "base_max_yield",
-            "base_reward",
+            "base_profit",
             "base_n_applied",
             "base_w_applied",
             "mparams_max_yield",
-            "mparams_reward",
+            "mparams_profit",
             "mparams_n_applied",
             "mparams_w_applied",
             "mparams_fparams_max_yield",
-            "mparams_fparams_reward",
+            "mparams_fparams_profit",
             "mparams_fparams_n_applied",
             "mparams_fparams_w_applied",
         ]
@@ -219,7 +219,7 @@ def write_domain_csv(path: Path, summary: dict) -> None:
             "checkpoint",
             "evaluation",
             "max_yield",
-            "reward",
+            "profit",
             "n_applied",
             "w_applied",
         ]
@@ -233,15 +233,15 @@ def write_domain_csv(path: Path, summary: dict) -> None:
                 variant,
                 stfm,
                 _fmt(group["base"]["max_yield"]),
-                _fmt(group["base"]["reward"]),
+                _fmt(group["base"]["profit"]),
                 _fmt(group["base"]["n_applied"]),
                 _fmt(group["base"]["w_applied"]),
                 _fmt(group["mparams"]["max_yield"]),
-                _fmt(group["mparams"]["reward"]),
+                _fmt(group["mparams"]["profit"]),
                 _fmt(group["mparams"]["n_applied"]),
                 _fmt(group["mparams"]["w_applied"]),
                 _fmt(group["both"]["max_yield"]),
-                _fmt(group["both"]["reward"]),
+                _fmt(group["both"]["profit"]),
                 _fmt(group["both"]["n_applied"]),
                 _fmt(group["both"]["w_applied"]),
             ]
@@ -258,7 +258,7 @@ def write_domain_csv(path: Path, summary: dict) -> None:
                         run["checkpoint"] or "",
                         evaluation,
                         _fmt(result["max_yield"]),
-                        _fmt(result["reward"]),
+                        _fmt(result["profit"]),
                         _fmt(result["n_applied"]),
                         _fmt(result["w_applied"]),
                     ]
@@ -349,7 +349,7 @@ def main():
     summary = evaluate_domains(groups, crop_dir, args)
 
     print(
-        "\n=== Domain evaluation: base | mparams | mparams+fparams, each [max_yield, reward, n_applied, w_applied] ==="
+        "\n=== Domain evaluation: base | mparams | mparams+fparams, each [max_yield, profit, n_applied, w_applied] ==="
     )
     print("Row order:")
     for index, (parent, group) in enumerate(summary.items(), start=1):

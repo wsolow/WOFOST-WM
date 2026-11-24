@@ -72,37 +72,37 @@ def _nanmean_per_step(all_episode_series):
     return mean, std, max_len
 
 
-def plot_rewards(all_episode_rewards, show: bool = True):
+def plot_profits(all_episode_profits, show: bool = True):
     """
-    Plot per-step reward, cumulative reward, and per-episode totals using Plotly.
+    Plot per-step profit, cumulative profit, and per-episode totals using Plotly.
 
     Uses subplots so a single call to fig.show() pops up one interactive window
     (opens in your default browser, or inline if run in a notebook).
     """
     from plotly.subplots import make_subplots
 
-    totals = [rewards.sum(axis=0).mean(axis=-1) if len(rewards) else 0.0 for rewards in all_episode_rewards]
+    totals = [profits.sum(axis=0).mean(axis=-1) if len(profits) else 0.0 for profits in all_episode_profits]
     fig = make_subplots(
         rows=1,
         cols=3,
         subplot_titles=(
-            "Per-step reward",
-            "Cumulative reward",
-            "Total reward per episode",
+            "Per-step profit",
+            "Cumulative profit",
+            "Total profit per episode",
         ),
     )
 
-    for i, rewards in enumerate(all_episode_rewards):
-        steps = np.arange(len(rewards))
+    for i, profits in enumerate(all_episode_profits):
+        steps = np.arange(len(profits))
         fig.add_trace(
-            go.Scatter(x=steps, y=rewards.mean(axis=1), mode="lines", name=f"episode {i}", legendgroup=f"ep{i}"),
+            go.Scatter(x=steps, y=profits.mean(axis=1), mode="lines", name=f"episode {i}", legendgroup=f"ep{i}"),
             row=1,
             col=1,
         )
         fig.add_trace(
             go.Scatter(
                 x=steps,
-                y=np.cumsum(rewards.mean(axis=1)),
+                y=np.cumsum(profits.mean(axis=1)),
                 mode="lines",
                 name=f"episode {i}",
                 legendgroup=f"ep{i}",
@@ -119,14 +119,14 @@ def plot_rewards(all_episode_rewards, show: bool = True):
     )
 
     fig.update_xaxes(title_text="Step", row=1, col=1)
-    fig.update_yaxes(title_text="Reward", row=1, col=1)
+    fig.update_yaxes(title_text="Profit", row=1, col=1)
     fig.update_xaxes(title_text="Step", row=1, col=2)
-    fig.update_yaxes(title_text="Cumulative reward", row=1, col=2)
+    fig.update_yaxes(title_text="Cumulative profit", row=1, col=2)
     fig.update_xaxes(title_text="Episode", row=1, col=3)
-    fig.update_yaxes(title_text="Total reward", row=1, col=3)
+    fig.update_yaxes(title_text="Total profit", row=1, col=3)
 
     fig.update_layout(
-        title="Evaluation rewards",
+        title="Evaluation profits",
         template="plotly_white",
         legend_title="Episode",
     )
@@ -135,7 +135,7 @@ def plot_rewards(all_episode_rewards, show: bool = True):
         fig.show()  # opens an interactive window (browser tab, or inline in notebooks)
 
     for i, t in enumerate(totals):
-        print(f"Episode {i}: total reward = {float(t.sum()):.2f}, length = {len(all_episode_rewards[i])}")
+        print(f"Episode {i}: total profit = {float(t.sum()):.2f}, length = {len(all_episode_profits[i])}")
 
 
 def plot_actions(all_episode_actions, show: bool = True):
@@ -546,7 +546,7 @@ if __name__ == "__main__":
     runner = load_runner(env, f"{args.log_dir}/configs/{args.rl_config}", device=args.device)
     policy = load_policy(runner, f"{args.log_dir}/{args.checkpoint}", device=args.device)
 
-    rewards, length, actions, observations = run_episode(env, policy, args.device, max_steps=args.max_steps)
+    profits, length, actions, observations = run_episode(env, policy, args.device, max_steps=args.max_steps)
     plot_fertigation_actions([actions], show=True)
 
     all_outputs = {

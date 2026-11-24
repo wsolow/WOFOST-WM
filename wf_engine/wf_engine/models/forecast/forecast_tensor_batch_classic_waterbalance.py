@@ -10,7 +10,7 @@ import torch
 from tensordict import TensorDict
 from traitlets_pcse import Instance, List
 from wf_engine.inputs.input_providers import DFTensorWeatherDataContainer
-from wf_engine.models.base_model import BatchTensorModel
+from wf_engine.models.base_model import BatchTensorModel, masked_set
 from wf_engine.models.states_rates import (
     ParamTemplate,
     RatesTemplate,
@@ -108,7 +108,7 @@ class Forecast_WaterbalanceFD_TensorBatch(BatchTensorModel):
 
         p = self.params
 
-        p.SM0[p.SM0 < p.SMW] = (p.SMW + 0.000001)[p.SM0 < p.SMW]
+        p.SM0 = torch.where(p.SM0 < p.SMW, p.SMW + 0.000001, p.SM0)
 
         SMLIM = torch.clamp(p.SMLIM, p.SMW, p.SM0)
 
@@ -199,7 +199,9 @@ class Forecast_WaterbalanceFD_TensorBatch(BatchTensorModel):
         EVSMXT = EVSMX * (torch.sqrt(self.DSLR + 1) - torch.sqrt(self.DSLR))
         r.EVS = (~(SS_mask)) * torch.where(self.RINold >= 1, EVSMX, torch.min(EVSMX, EVSMXT + self.RINold))
 
-        self.DSLR[~SS_mask] = torch.where(self.RINold >= 1, 1, self.DSLR + 1)
+        # In place on purpose (gradient-free counter); indexing the right side fixes the shape
+        # mismatch when only some copies have SS > 1.
+        self.DSLR[~SS_mask] = torch.where(self.RINold >= 1, 1, self.DSLR + 1)[~SS_mask]
 
         RINPRE = torch.where(
             p.IFUNRN == 0,
@@ -208,7 +210,7 @@ class Forecast_WaterbalanceFD_TensorBatch(BatchTensorModel):
         )
 
         RINPRE = RINPRE + r.RIRR + s.SS
-        RINPRE[s.SS > 0.1] = (torch.min(p.SOPE, RINPRE + r.RIRR - r.EVW))[s.SS > 0.1]
+        RINPRE = torch.where(s.SS > 0.1, torch.min(p.SOPE, RINPRE + r.RIRR - r.EVW), RINPRE)
 
         RD = self._determine_rooting_depth(kiosk)
         WE = p.SMFCF * RD
@@ -229,8 +231,8 @@ class Forecast_WaterbalanceFD_TensorBatch(BatchTensorModel):
 
         Wtmp = s.WC + r.DW
 
-        r.EVS[Wtmp < 0.0] = (r.EVS + Wtmp)[Wtmp < 0.0]
-        r.DW[Wtmp < 0.0] = -s.WC[Wtmp < 0.0]
+        r.EVS = torch.where(Wtmp < 0.0, r.EVS + Wtmp, r.EVS)
+        r.DW = torch.where(Wtmp < 0.0, -s.WC, r.DW)
         SStmp = drv.RAIN + r.RIRR - r.EVW - r.RIN
         r.DSS = torch.min(SStmp, (p.SSMAX - s.SS))
         r.DTSR = SStmp - r.DSS
@@ -300,8 +302,10 @@ class Forecast_WaterbalanceFD_TensorBatch(BatchTensorModel):
             s.WC * RDchange / (self.RDold.clamp(min=EPS)),
         )
         WDR_mask = WDR != 0.0
-        s.WLOW[WDR_mask] = (s.WLOW - WDR)[WDR_mask]
-        s.WC[WDR_mask] = (s.WC + WDR)[WDR_mask]
+        s.WLOW = torch.where(WDR_mask, s.WLOW - WDR, s.WLOW)
+        s.WC = torch.where(WDR_mask, s.WC + WDR, s.WC)
+        # In place on purpose: WART is a running total (additive, autograd-safe) and the
+        # env's by-reference state restore in _rollout_forecast depends on this aliasing.
         s.WART[WDR_mask] = (s.WART + WDR)[WDR_mask]
 
     def reset(self, inds: torch.Tensor = None) -> None:
@@ -312,7 +316,7 @@ class Forecast_WaterbalanceFD_TensorBatch(BatchTensorModel):
         s = self.states
         r = self.rates
 
-        p.SM0[p.SM0 < p.SMW] = (p.SMW + 0.000001)[p.SM0 < p.SMW]
+        p.SM0 = torch.where(p.SM0 < p.SMW, p.SMW + 0.000001, p.SM0)
 
         SMLIM = torch.clamp(p.SMLIM, p.SMW, p.SM0)
 
@@ -320,8 +324,8 @@ class Forecast_WaterbalanceFD_TensorBatch(BatchTensorModel):
         self._DEFAULT_RD = torch.tile(self.DEFAULT_RD, (self.num_models,)).to(self.device)
 
         RDM = torch.max(RD, p.RDMSOL)
-        self.RDold[inds] = RD
-        self.RDM[inds] = RDM
+        self.RDold = masked_set(self.RDold, inds, RD)
+        self.RDM = masked_set(self.RDM, inds, RDM)
 
         SS = p.SSI
         SM = torch.clamp((p.SMW + p.WAV / (RD.clamp(min=EPS))), p.SMW, SMLIM)
@@ -336,9 +340,9 @@ class Forecast_WaterbalanceFD_TensorBatch(BatchTensorModel):
         WLOWI = WLOW
         WWLOW = WC + WLOW
 
-        self.DSLR[inds] = 5.0 - 4.0 * (SM >= (p.SMW + 0.5 * (p.SMFCF - p.SMW)))
+        self.DSLR = masked_set(self.DSLR, inds, 5.0 - 4.0 * (SM >= (p.SMW + 0.5 * (p.SMFCF - p.SMW))))
 
-        self.RINold = torch.zeros(self.num_models, device=self.device)
+        self.RINold = masked_set(self.RINold, inds, 0.0)  # only the reset copies
         NINFTB = (
             torch.tile(torch.as_tensor([0.0, 0.0, 0.5, 0.0, 1.5, 1.0]), (self.num_models,))
             .reshape((self.num_models, -1))
@@ -347,42 +351,42 @@ class Forecast_WaterbalanceFD_TensorBatch(BatchTensorModel):
         )
         self.NINFTB = TensorBatchAfgen(NINFTB)
 
-        s.SM[inds] = SM[inds]
-        s.SS[inds] = SS[inds]
-        s.SSI[inds] = p.SSI[inds]
-        s.WC[inds] = WC[inds]
-        s.WI[inds] = WI[inds]
-        s.WLOW[inds] = WLOW[inds]
-        s.WWLOW[inds] = WWLOW[inds]
-        s.WLOWI[inds] = WLOWI[inds]
-        s.WTRAT[inds] = 0.0
-        s.EVST[inds] = 0.0
-        s.EVWT[inds] = 0.0
-        s.TSR[inds] = 0.0
-        s.RAINT[inds] = 0.0
-        s.WART[inds] = 0.0
-        s.TOTINF[inds] = 0.0
-        s.TOTIRR[inds] = 0.0
-        s.DSOS[inds] = 0.0
-        s.PERCT[inds] = 0.0
-        s.LOSST[inds] = 0.0
-        s.WBALRT[inds] = 999.0
-        s.WBALTT[inds] = -999.0
-        s.TOTIRRIG[inds] = 0.0
-        s.DSI[inds] = 0.0
+        s.SM = masked_set(s.SM, inds, SM)
+        s.SS = masked_set(s.SS, inds, SS)
+        s.SSI = masked_set(s.SSI, inds, p.SSI)
+        s.WC = masked_set(s.WC, inds, WC)
+        s.WI = masked_set(s.WI, inds, WI)
+        s.WLOW = masked_set(s.WLOW, inds, WLOW)
+        s.WWLOW = masked_set(s.WWLOW, inds, WWLOW)
+        s.WLOWI = masked_set(s.WLOWI, inds, WLOWI)
+        s.WTRAT = masked_set(s.WTRAT, inds, 0.0)
+        s.EVST = masked_set(s.EVST, inds, 0.0)
+        s.EVWT = masked_set(s.EVWT, inds, 0.0)
+        s.TSR = masked_set(s.TSR, inds, 0.0)
+        s.RAINT = masked_set(s.RAINT, inds, 0.0)
+        s.WART = masked_set(s.WART, inds, 0.0)
+        s.TOTINF = masked_set(s.TOTINF, inds, 0.0)
+        s.TOTIRR = masked_set(s.TOTIRR, inds, 0.0)
+        s.DSOS = masked_set(s.DSOS, inds, 0.0)
+        s.PERCT = masked_set(s.PERCT, inds, 0.0)
+        s.LOSST = masked_set(s.LOSST, inds, 0.0)
+        s.WBALRT = masked_set(s.WBALRT, inds, 999.0)
+        s.WBALTT = masked_set(s.WBALTT, inds, -999.0)
+        s.TOTIRRIG = masked_set(s.TOTIRRIG, inds, 0.0)
+        s.DSI = masked_set(s.DSI, inds, 0.0)
 
-        r.EVS[inds] = 0.0
-        r.EVW[inds] = 0.0
-        r.WTRA[inds] = 0.0
-        r.RIN[inds] = 0.0
-        r.RIRR[inds] = 0.0
-        r.PERC[inds] = 0.0
-        r.LOSS[inds] = 0.0
-        r.DW[inds] = 0.0
-        r.DWLOW[inds] = 0.0
-        r.DTSR[inds] = 0.0
-        r.DSS[inds] = 0.0
-        r.DRAINT[inds] = 0.0
+        r.EVS = masked_set(r.EVS, inds, 0.0)
+        r.EVW = masked_set(r.EVW, inds, 0.0)
+        r.WTRA = masked_set(r.WTRA, inds, 0.0)
+        r.RIN = masked_set(r.RIN, inds, 0.0)
+        r.RIRR = masked_set(r.RIRR, inds, 0.0)
+        r.PERC = masked_set(r.PERC, inds, 0.0)
+        r.LOSS = masked_set(r.LOSS, inds, 0.0)
+        r.DW = masked_set(r.DW, inds, 0.0)
+        r.DWLOW = masked_set(r.DWLOW, inds, 0.0)
+        r.DTSR = masked_set(r.DTSR, inds, 0.0)
+        r.DSS = masked_set(r.DSS, inds, 0.0)
+        r.DRAINT = masked_set(r.DRAINT, inds, 0.0)
 
         self._increments_W = []
 

@@ -51,7 +51,7 @@ def main():
         n_ok = int(np.isfinite(arr[:, 0]).sum())
         summary[parent] = {
             "max_yield": _json_float(mean[0]),
-            "reward": _json_float(mean[1]),
+            "profit": _json_float(mean[1]),
             "nitrogen": _json_float(mean[2]),
             "water": _json_float(mean[3]),
             "n": n_ok,
@@ -60,7 +60,7 @@ def main():
                     "log_dir": run,
                     "checkpoint": checkpoint,
                     "max_yield": _json_float(result[0]),
-                    "reward": _json_float(result[1]),
+                    "profit": _json_float(result[1]),
                     "nitrogen": _json_float(result[2]),
                     "water": _json_float(result[3]),
                 }
@@ -68,14 +68,14 @@ def main():
             ],
         }
         print(
-            f"[INFO][EVAL] {parent}: mean [max_yield, reward, nitrogen, water] = "
+            f"[INFO][EVAL] {parent}: mean [max_yield, profit, nitrogen, water] = "
             f"[{mean[0]:.2f}, {mean[1]:.2f}, {mean[2]:.2f}, {mean[3]:.2f}] (n={n_ok}/{len(runs)})"
         )
 
-    print("\n=== Group means: [max_yield, reward, nitrogen, water] ===")
+    print("\n=== Group means: [max_yield, profit, nitrogen, water] ===")
     for parent, group in summary.items():
         print(
-            f"{parent}: [{_fmt(group['max_yield'])}, {_fmt(group['reward'])}, "
+            f"{parent}: [{_fmt(group['max_yield'])}, {_fmt(group['profit'])}, "
             f"{_fmt(group['nitrogen'])}, {_fmt(group['water'])}]"
         )
 
@@ -132,7 +132,7 @@ def _write_results_csv(path: str, summary: dict) -> None:
             header.extend(
                 [
                     f"{stfm}_max_yield",
-                    f"{stfm}_reward",
+                    f"{stfm}_profit",
                     f"{stfm}_nitrogen",
                     f"{stfm}_water",
                 ]
@@ -151,7 +151,7 @@ def _write_results_csv(path: str, summary: dict) -> None:
                         row.extend(
                             [
                                 _fmt(group["max_yield"]),
-                                _fmt(group["reward"]),
+                                _fmt(group["profit"]),
                                 _fmt(group["nitrogen"]),
                                 _fmt(group["water"]),
                             ]
@@ -167,7 +167,7 @@ def _write_results_csv(path: str, summary: dict) -> None:
                 "log_dir",
                 "checkpoint",
                 "max_yield",
-                "reward",
+                "profit",
                 "nitrogen",
                 "water",
             ]
@@ -184,7 +184,7 @@ def _write_results_csv(path: str, summary: dict) -> None:
                         run["log_dir"],
                         run["checkpoint"] or "",
                         _fmt(run["max_yield"]),
-                        _fmt(run["reward"]),
+                        _fmt(run["profit"]),
                         _fmt(run["nitrogen"]),
                         _fmt(run["water"]),
                     ]

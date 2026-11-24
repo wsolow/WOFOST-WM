@@ -29,6 +29,27 @@ class Objective:
         self.n_evals += len(U)
         return torch.cat(losses).cpu().numpy().astype(np.float64)
 
+    def loss_tensor(self, U: torch.Tensor) -> torch.Tensor:
+        """Differentiable per-candidate losses (P,) for a torch U (P, d) in the unit cube.
+
+        One batched replay (P * N copies); the caller chunks P to respect ``max_models``.
+        """
+        preds = self.sim.replay(self.data, U, grad=True)
+        self.n_evals += U.shape[0]
+        return masked_mse(preds, self.data["targets"], self.data["mask"], self.scale)
+
+    def value_and_grad(self, U: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        """Losses (P,) and gradients dL/dU (P, d), each candidate's gradient independent."""
+        U = torch.tensor(np.clip(np.atleast_2d(U), 0.0, 1.0), dtype=torch.float64, device=self.sim.device)
+        losses, grads = [], []
+        for i in range(0, len(U), self.chunk):
+            u = U[i : i + self.chunk].clone().requires_grad_(True)
+            loss = self.loss_tensor(u)
+            loss.sum().backward()
+            losses.append(loss.detach())
+            grads.append(u.grad)
+        return torch.cat(losses).cpu().numpy(), torch.cat(grads).cpu().numpy()
+
 
 class StfmOptimizer:
     """Subclasses implement ``_fit`` and ``particles``.

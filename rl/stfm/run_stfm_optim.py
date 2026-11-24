@@ -4,7 +4,7 @@
       --log_dir _experiments/.../stfm/nitro/20261122_191216 \
       --crop_dir _config/_crop_config/nitro_mod \
       --history _data/nitro_mod/nitro/<file>.npz \
-      --config _config/_stfm_config/default.yaml \
+      --config _config/_stfm_optim_config/default.yaml \
       sampler.score=prediction_uncertainty sampler.allocator=budget_paced
 
 The true WOFOST model runs with ``<crop_dir>/wheat.yaml`` MParams; the policy's STFM
@@ -38,7 +38,7 @@ from wf_stfm_optim import STFM_NAMES, build_optimizer, build_sampler, load_confi
 def parse_args():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--log_dir", required=True, help="Trained STFM agent run directory")
-    parser.add_argument("--checkpoint", help="Checkpoint in --log_dir (default: best logged reward)")
+    parser.add_argument("--checkpoint", help="Checkpoint in --log_dir (default: highest Train/mean_reward)")
     parser.add_argument(
         "--crop_dir", required=True, help="Crop config of the new domain, e.g. _config/_crop_config/nitro_mod"
     )
@@ -84,7 +84,13 @@ def main() -> None:
     base_params = {
         k: v for k, v in OmegaConf.to_container(env_cfg.FParams[fname], resolve=True).items() if v is not None
     }
-    bounds = cfg.params.bounds_file or f"_config/_stfm_config/bounds/{stfm}.yaml"
+    bounds = cfg.params.bounds_file or f"_config/_stfm_optim_config/bounds/{stfm}.yaml"
+    if not Path(bounds).is_file():
+        if cfg.params.bounds_file:
+            raise SystemExit(f"params.bounds_file {bounds} does not exist")
+        print(
+            f"[WARN][STFM] No bounds file at {bounds}; using +-{cfg.params.rel_bounds:.0%} relative bounds for every FParam"
+        )
     space = ParamSpace(
         base_params,
         names=list(cfg.params.names) if cfg.params.names is not None else None,

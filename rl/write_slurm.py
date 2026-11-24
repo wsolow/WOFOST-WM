@@ -60,7 +60,7 @@ def main():
         description="Partition experiment commands into SLURM batch scripts.",
         allow_abbrev=False,
     )
-    parser.add_argument("experiments", type=str, help="Text file with one experiment command per line")
+    parser.add_argument("--experiments", type=str, help="Text file with one experiment command per line")
     parser.add_argument(
         "--max-per-file",
         type=int,

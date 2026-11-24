@@ -9,7 +9,7 @@ from datetime import date
 import torch
 from tensordict import TensorDict
 from wf_engine.inputs.input_providers import DFTensorWeatherDataContainer
-from wf_engine.models.base_model import BatchTensorModel
+from wf_engine.models.base_model import BatchTensorModel, masked_set
 from wf_engine.models.states_rates import (
     ParamTemplate,
     RatesTemplate,
@@ -256,57 +256,57 @@ class Forecast_NPK_Soil_TensorBatch(BatchTensorModel):
         p = self.params
         s = self.states
         r = self.rates
-        self.NSOILI[inds] = p.NSOILBASE[inds]
-        self.PSOILI[inds] = p.PSOILBASE[inds]
-        self.KSOILI[inds] = p.KSOILBASE[inds]
+        self.NSOILI = masked_set(self.NSOILI, inds, p.NSOILBASE)
+        self.PSOILI = masked_set(self.PSOILI, inds, p.PSOILBASE)
+        self.KSOILI = masked_set(self.KSOILI, inds, p.KSOILBASE)
 
-        self._FERT_N_SUPPLY[inds] = 0.0
-        self._FERT_P_SUPPLY[inds] = 0.0
-        self._FERT_K_SUPPLY[inds] = 0.0
+        self._FERT_N_SUPPLY = masked_set(self._FERT_N_SUPPLY, inds, 0.0)
+        self._FERT_P_SUPPLY = masked_set(self._FERT_P_SUPPLY, inds, 0.0)
+        self._FERT_K_SUPPLY = masked_set(self._FERT_K_SUPPLY, inds, 0.0)
 
-        s.SURFACE_N[inds] = 0.0
-        s.SURFACE_P[inds] = 0.0
-        s.SURFACE_K[inds] = 0.0
+        s.SURFACE_N = masked_set(s.SURFACE_N, inds, 0.0)
+        s.SURFACE_P = masked_set(s.SURFACE_P, inds, 0.0)
+        s.SURFACE_K = masked_set(s.SURFACE_K, inds, 0.0)
 
-        s.TOTN_RUNOFF[inds] = 0.0
-        s.TOTP_RUNOFF[inds] = 0.0
-        s.TOTK_RUNOFF[inds] = 0.0
+        s.TOTN_RUNOFF = masked_set(s.TOTN_RUNOFF, inds, 0.0)
+        s.TOTP_RUNOFF = masked_set(s.TOTP_RUNOFF, inds, 0.0)
+        s.TOTK_RUNOFF = masked_set(s.TOTK_RUNOFF, inds, 0.0)
 
-        s.NSOIL[inds] = p.NSOILBASE[inds]
-        s.PSOIL[inds] = p.PSOILBASE[inds]
-        s.KSOIL[inds] = p.KSOILBASE[inds]
+        s.NSOIL = masked_set(s.NSOIL, inds, p.NSOILBASE)
+        s.PSOIL = masked_set(s.PSOIL, inds, p.PSOILBASE)
+        s.KSOIL = masked_set(s.KSOIL, inds, p.KSOILBASE)
 
-        s.NAVAIL[inds] = p.NAVAILI[inds]
-        s.PAVAIL[inds] = p.PAVAILI[inds]
-        s.KAVAIL[inds] = p.KAVAILI[inds]
+        s.NAVAIL = masked_set(s.NAVAIL, inds, p.NAVAILI)
+        s.PAVAIL = masked_set(s.PAVAIL, inds, p.PAVAILI)
+        s.KAVAIL = masked_set(s.KAVAIL, inds, p.KAVAILI)
 
-        s.TOTN[inds] = 0.0
-        s.TOTP[inds] = 0.0
-        s.TOTK[inds] = 0.0
+        s.TOTN = masked_set(s.TOTN, inds, 0.0)
+        s.TOTP = masked_set(s.TOTP, inds, 0.0)
+        s.TOTK = masked_set(s.TOTK, inds, 0.0)
 
-        s.DSN[inds] = 0.0
-        s.DSP[inds] = 0.0
-        s.DSK[inds] = 0.0
+        s.DSN = masked_set(s.DSN, inds, 0.0)
+        s.DSP = masked_set(s.DSP, inds, 0.0)
+        s.DSK = masked_set(s.DSK, inds, 0.0)
 
-        r.RNSOIL[inds] = 0.0
-        r.RPSOIL[inds] = 0.0
-        r.RKSOIL[inds] = 0.0
+        r.RNSOIL = masked_set(r.RNSOIL, inds, 0.0)
+        r.RPSOIL = masked_set(r.RPSOIL, inds, 0.0)
+        r.RKSOIL = masked_set(r.RKSOIL, inds, 0.0)
 
-        r.RNAVAIL[inds] = 0.0
-        r.RPAVAIL[inds] = 0.0
-        r.RKAVAIL[inds] = 0.0
+        r.RNAVAIL = masked_set(r.RNAVAIL, inds, 0.0)
+        r.RPAVAIL = masked_set(r.RPAVAIL, inds, 0.0)
+        r.RKAVAIL = masked_set(r.RKAVAIL, inds, 0.0)
 
-        r.FERT_N_SUPPLY[inds] = 0.0
-        r.FERT_P_SUPPLY[inds] = 0.0
-        r.FERT_K_SUPPLY[inds] = 0.0
+        r.FERT_N_SUPPLY = masked_set(r.FERT_N_SUPPLY, inds, 0.0)
+        r.FERT_P_SUPPLY = masked_set(r.FERT_P_SUPPLY, inds, 0.0)
+        r.FERT_K_SUPPLY = masked_set(r.FERT_K_SUPPLY, inds, 0.0)
 
-        r.RRUNOFF_N[inds] = 0.0
-        r.RRUNOFF_P[inds] = 0.0
-        r.RRUNOFF_K[inds] = 0.0
+        r.RRUNOFF_N = masked_set(r.RRUNOFF_N, inds, 0.0)
+        r.RRUNOFF_P = masked_set(r.RRUNOFF_P, inds, 0.0)
+        r.RRUNOFF_K = masked_set(r.RRUNOFF_K, inds, 0.0)
 
-        r.RNSUBSOIL[inds] = 0.0
-        r.RPSUBSOIL[inds] = 0.0
-        r.RKSUBSOIL[inds] = 0.0
+        r.RNSUBSOIL = masked_set(r.RNSUBSOIL, inds, 0.0)
+        r.RPSUBSOIL = masked_set(r.RPSUBSOIL, inds, 0.0)
+        r.RKSUBSOIL = masked_set(r.RKSUBSOIL, inds, 0.0)
 
     def get_output(self, va: list[str] = None) -> torch.Tensor:
         """

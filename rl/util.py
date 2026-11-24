@@ -46,9 +46,11 @@ def run_episode_with_years(env: VecEnv, policy, year_range: tuple[int], max_step
     Roll out one episode with a deterministic (inference) policy.
 
     Returns:
-        rewards: np.ndarray of shape (T,) - per-step reward (mean across parallel
-                 envs if num_envs > 1, so this works whether env has 1 or many envs)
-        episode_length: int - number of steps actually taken before all envs reset/done
+        profits: np.ndarray of shape (T, N) - per-step profit (``BaseEnv._get_profit``,
+                 reported in ``info["profit"]``; the training reward is not used here)
+        episode_length: int - number of steps taken, including the final (done) step
+        actions: np.ndarray of shape (T, N, 4) - chosen actions in true units
+        observations: np.ndarray of shape (T, N, F) - unnormalized observations
     """
     env.reset(year_range)
     # Recurrent policies keep a hidden state between calls; start every episode from a
@@ -57,13 +59,17 @@ def run_episode_with_years(env: VecEnv, policy, year_range: tuple[int], max_step
     if policy_module is not None and hasattr(policy_module, "reset"):
         policy_module.reset()
     obs = env.get_observations()
-    rewards = []
+    profits = []
     actions = []
     observations = []
 
     for _ in range(max_steps):
         action = policy(obs)
-        obs, rew, dones, _ = env.step(action, auto_reset=False)
+        obs, _, dones, info = env.step(action, auto_reset=False)
+        # Keep the final step: it carries the last day's yield gain
+        profits.append(info["profit"].cpu().numpy())
+        actions.append(env.unwrapped.true_action(action).cpu().numpy())
+        observations.append(env.unwrapped._unnormalize_obs(obs["policy"]).cpu().numpy())
 
         if torch.is_tensor(dones):
             done_any = bool(dones.any().item())
@@ -71,10 +77,7 @@ def run_episode_with_years(env: VecEnv, policy, year_range: tuple[int], max_step
             done_any = bool(np.any(dones))
         if done_any:
             break
-        rewards.append(rew.cpu().numpy())
-        actions.append(env.unwrapped.true_action(action).cpu().numpy())
-        observations.append(env.unwrapped._unnormalize_obs(obs["policy"]).cpu().numpy())
-    return np.stack(rewards), len(rewards), np.stack(actions), np.stack(observations)
+    return np.stack(profits), len(profits), np.stack(actions), np.stack(observations)
 
 
 @torch.no_grad()
@@ -83,18 +86,25 @@ def run_episode(env: VecEnv, policy, device: str, max_steps: int | None = 1000):
     Roll out one episode with a deterministic (inference) policy.
 
     Returns:
-        rewards: np.ndarray of shape (T,) - per-step reward (mean across parallel
-                 envs if num_envs > 1, so this works whether env has 1 or many envs)
-        episode_length: int - number of steps actually taken before all envs reset/done
+        profits: np.ndarray of shape (T, N) - per-step profit (``BaseEnv._get_profit``,
+                 reported in ``info["profit"]``; the training reward is not used here)
+        episode_length: int - number of steps taken, including the final (done) step
+        actions: np.ndarray of shape (T, N, 4) - chosen actions in true units
+        observations: np.ndarray of shape (T, N, F) - unnormalized observations
     """
     obs = env.get_observations()
-    rewards = []
+    profits = []
     actions = []
     observations = []
 
     for _ in range(max_steps):
         action = policy(obs)
-        obs, rew, dones, _ = env.step(action)
+        # No auto-reset, so the final step's observation is the end-of-season state
+        obs, _, dones, info = env.step(action, auto_reset=False)
+        # Keep the final step: it carries the last day's yield gain
+        profits.append(info["profit"].cpu().numpy())
+        actions.append(env.unwrapped.true_action(action).cpu().numpy())
+        observations.append(env.unwrapped._unnormalize_obs(obs["policy"]).cpu().numpy())
 
         if torch.is_tensor(dones):
             done_any = bool(dones.any().item())
@@ -102,7 +112,4 @@ def run_episode(env: VecEnv, policy, device: str, max_steps: int | None = 1000):
             done_any = bool(np.any(dones))
         if done_any:
             break
-        rewards.append(rew.cpu().numpy())
-        actions.append(env.unwrapped.true_action(action).cpu().numpy())
-        observations.append(env.unwrapped._unnormalize_obs(obs["policy"]).cpu().numpy())
-    return np.stack(rewards), len(rewards), np.stack(actions), np.stack(observations)
+    return np.stack(profits), len(profits), np.stack(actions), np.stack(observations)

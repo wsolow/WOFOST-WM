@@ -1,5 +1,5 @@
 """
-Evaluate a single trained RSL-RL agent and plot rewards with Plotly.
+Evaluate a single trained RSL-RL agent and plot profits with Plotly.
 
 Usage:
     python evaluate.py --checkpoint /path/to/model_1000.pt --num_episodes 5
@@ -18,7 +18,7 @@ from wf_gym.util import Config, load_env
 
 from rl.eval.eval_util import add_common_eval_args
 from rl.util import load_policy, load_runner, run_episode_with_years
-from rl.visualize import plot_actions, plot_observations, plot_rewards, plot_tensorboard_logs
+from rl.visualize import plot_actions, plot_observations, plot_profits, plot_tensorboard_logs
 
 
 def main():
@@ -38,28 +38,28 @@ def main():
         policy = create_policy(getattr(args, "sp", "reactive_nitrogen"), env, env_cfg)
         policy.reset()
 
-    all_episode_rewards = []
+    all_episode_profits = []
     all_episode_actions = []
     all_episode_observations = []
     for ep in range(args.num_episodes):
         if hasattr(policy, "reset"):
             policy.reset()
-        rewards, length, actions, observations = run_episode_with_years(env, policy, (args.ys, args.ye))
-        print(f"Episode {ep}: total reward={float(rewards.sum(axis=0).mean()):.2f}")
-        all_episode_rewards.append(rewards)
+        profits, length, actions, observations = run_episode_with_years(env, policy, (args.ys, args.ye))
+        print(f"Episode {ep}: total profit={float(profits.sum(axis=0).mean()):.2f}")
+        all_episode_profits.append(profits)
         all_episode_actions.append(actions)
         all_episode_observations.append(observations)
 
-    plot_rewards(all_episode_rewards)
+    plot_profits(all_episode_profits)
     plot_actions(all_episode_actions)
     plot_tensorboard_logs(args.log_dir)
     plot_observations(
         all_episode_observations, list(env_cfg.WConfig.crop_output) + list(env_cfg.WConfig.weather_output)
     )
     max_yield = np.asarray(all_episode_observations).squeeze().max(axis=0)[:, 0].mean()
-    reward = np.asarray(all_episode_rewards).squeeze().sum(axis=0).mean()
+    profit = np.asarray(all_episode_profits).squeeze().sum(axis=0).mean()
 
-    print(f"Max yield obtained: {max_yield:.2f}. Cumulative reward: {reward:.2f}")
+    print(f"Max yield obtained: {max_yield:.2f}. Cumulative profit: {profit:.2f}")
 
 
 if __name__ == "__main__":

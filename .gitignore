@@ -22,3 +22,4 @@ _hpc_experiments/
 **events.out.tfevents
 _data/
 _stfm_runs/
+_old_experiments/

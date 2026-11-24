@@ -3,7 +3,6 @@
 a. ``PredictionUncertainty``  spread of the particles' predicted outputs today
 b. ``ParameterInformation``   expected drop in parameter variance from sampling today
 c. ``DecisionDisagreement``   how much the frozen policy's action depends on which particle's forecast it sees
-d. ``EventTrigger``           heuristic: days after an N/W application or heavy rain
 
 Scores a-c step a ``ParticleStfm`` (particles fixed for the season) through the day
 before scoring. Outputs are normalized by their state range.
@@ -144,28 +143,3 @@ def _weighted_entropy(actions: torch.Tensor, w: torch.Tensor) -> torch.Tensor:
         mass = mass[mass > 0]
         out[e] = -(mass * mass.log()).sum()
     return out
-
-
-class EventTrigger(Score):
-    """d. Score 1 on days ``lags`` after an N or W application, or when rain > ``rain_threshold``."""
-
-    def __init__(self, lags=(3, 7), rain_threshold: float = 1.0):
-        self.lags = list(lags)
-        self.rain_threshold = rain_threshold
-
-    def reset(self, season):
-        super().reset(season)
-        self.days_since = torch.full((season.num_envs,), 10**6, device=season.base_env.device)
-
-    def __call__(self, day):
-        if day.applied is not None:
-            applied = (day.applied[:, 0] > 0) | (day.applied[:, 3] > 0)
-            self.days_since = torch.where(applied, torch.zeros_like(self.days_since), self.days_since + 1)
-        else:
-            self.days_since = self.days_since + 1
-        lag_hit = torch.zeros_like(self.days_since, dtype=torch.bool)
-        for lag in self.lags:
-            lag_hit |= self.days_since == lag
-        rain = getattr(day.drv, "RAIN", None)
-        rain_hit = rain > self.rain_threshold if rain is not None else torch.zeros_like(lag_hit)
-        return (lag_hit | rain_hit).float()

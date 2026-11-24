@@ -69,8 +69,9 @@ def best_checkpoint(log_dir: str, delete_others: bool = False) -> tuple[str, int
 def evaluate_log_dir(log_dir, checkpoint, args, override_cfg):
     """Runs the same evaluation as the single-dir script (minus plotting).
 
-    Returns [max_yield, reward, nitrogen, water], where nitrogen and water are
-    the average total amounts applied per episode across parallel environments.
+    Returns [max_yield, profit, nitrogen, water], where profit is the season total of
+    ``BaseEnv._get_profit`` and nitrogen and water are the average total amounts applied
+    per episode across parallel environments.
     """
     env, env_cfg = load_env(log_dir, args.num_envs, override_cfg)
 
@@ -81,19 +82,19 @@ def evaluate_log_dir(log_dir, checkpoint, args, override_cfg):
         policy = create_policy(getattr(args, "sp", "set_nitrogen"), env, env_cfg)
         policy.reset()
 
-    all_rewards, all_actions, all_observations = [], [], []
+    all_profits, all_actions, all_observations = [], [], []
     for _ in range(args.num_episodes):
         if hasattr(policy, "reset"):
             policy.reset()
-        rewards, _, actions, observations = run_episode_with_years(env, policy, (args.ys, args.ye))
-        all_rewards.append(rewards)
+        profits, _, actions, observations = run_episode_with_years(env, policy, (args.ys, args.ye))
+        all_profits.append(profits)
         all_actions.append(actions)
         all_observations.append(observations)
 
-    # Per episode: observations are (steps, envs, features) and rewards (steps, envs).
+    # Per episode: observations are (steps, envs, features) and profits (steps, envs).
     # Compute each episode's metric, then average over episodes (same as before for 1 episode).
     max_yield = np.mean([obs[:, :, 0].max(axis=0).mean() for obs in all_observations])
-    reward = np.mean([rew.sum(axis=0).mean() for rew in all_rewards])
+    profit = np.mean([prof.sum(axis=0).mean() for prof in all_profits])
     # Actions are shaped (steps, parallel environments, channels), with
     # channels ordered as nitrogen, phosphorus, potassium, and water.
     episode_action_totals = np.asarray([actions.mean(axis=1).sum(axis=0) for actions in all_actions])
@@ -104,11 +105,11 @@ def evaluate_log_dir(log_dir, checkpoint, args, override_cfg):
     if hasattr(env, "close"):
         env.close()
 
-    return [float(max_yield), float(reward), float(nitrogen), float(water)]
+    return [float(max_yield), float(profit), float(nitrogen), float(water)]
 
 
 def resolve_checkpoints(log_dirs, checkpoints):
-    """Use an explicit checkpoint when given; otherwise the best logged reward."""
+    """Use an explicit checkpoint when given; otherwise the highest Train/mean_reward."""
     resolved = []
     for log_dir, ckpt in zip(log_dirs, checkpoints):
         if ckpt is not None:

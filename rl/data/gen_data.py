@@ -28,7 +28,7 @@ Arrays in the ``.npz`` (D days, S policy steps, E years/envs; with
                                   days: models keep the last applied supply until the next call.
 * ``dates``            (D, E)     ISO date strings
 * ``years``            (E,)
-* ``rewards``          (S, E)
+* ``profits``          (S, E)    per-step profit (``BaseEnv._get_profit``)
 * ``actions_chosen``   (S, E, 4)  amounts the policy picked at each step
 * ``meta``             JSON string: provenance plus the resolved MParams/FParams
 """
@@ -60,7 +60,7 @@ STFM_IO = {
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--log_dir", required=True, help="Saved training run directory")
-    parser.add_argument("--checkpoint", help="Checkpoint filename in --log_dir (default: best logged reward)")
+    parser.add_argument("--checkpoint", help="Checkpoint filename in --log_dir (default: highest Train/mean_reward)")
     parser.add_argument("--crop_dir", required=True, help="Crop config directory, e.g. _config/_crop_config/nitro_mod")
     parser.add_argument(
         "--stfm", choices=sorted(STFM), help="STFM file for --policy_fparams both (default: from log_dir)"
@@ -122,8 +122,8 @@ def main() -> None:
     for ep in range(args.num_episodes):
         data = collect_episode(env, policy, years, crop_vars, weather_vars, args.max_steps)
         print(
-            f"[INFO][DATA] Episode {ep}: {data['crop'].shape[0]} days, {data['rewards'].shape[0]} steps, "
-            f"reward={data['rewards'].sum(axis=0).mean():.2f}"
+            f"[INFO][DATA] Episode {ep}: {data['crop'].shape[0]} days, {data['profits'].shape[0]} steps, "
+            f"profit={data['profits'].sum(axis=0).mean():.2f}"
         )
         episodes.append(data)
     if len(episodes) == 1:

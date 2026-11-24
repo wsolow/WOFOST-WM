@@ -3,11 +3,11 @@
 params:
   names: null          # null = all continuous FParams (tables: x and y)
   exclude: []
-  bounds_file: null    # null = _config/_stfm_config/bounds/<stfm>.yaml
+  bounds_file: null    # null = _config/_stfm_optim_config/bounds/<stfm>.yaml
   rel_bounds: 0.5      # params not in the bounds file: v * (1 -/+ rel_bounds)
   zero_bounds: [0.0, 1.0]
 optim:
-  name: cmaes          # cmaes | bayesopt | random
+  name: cmaes          # cmaes | bayesopt | random | adam
   iters: 20
   popsize: null
   sigma0: 0.2
@@ -15,6 +15,10 @@ optim:
   q: 1
   n_startup: 10
   top_k_warm: 5
+  lr: 0.05             # adam, z space (u = sigmoid(z))
+  n_starts: 4
+  grad_clip: 1.0
+  reset_moments: true
   seed: 0
 sampler:
   score: none          # none | prediction_uncertainty | parameter_information | decision_disagreement | event
@@ -25,8 +29,6 @@ sampler:
   min_gap: 1
   num_particles: 16
   obs_std: 0.05
-  event_lags: [3, 7]
-  rain_threshold: 1.0
   seed: 0
 noise:
   name: none           # none | gaussian

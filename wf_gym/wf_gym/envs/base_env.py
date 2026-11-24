@@ -265,6 +265,8 @@ class BaseEnv:
 
         # Reward before any reset so the final step sees the end-of-season state
         self.reward_buf = self._get_reward(chosen)
+        # Profit is reported (info["profit"]), never trained on
+        self.profit_buf = self._get_profit(chosen)
 
         reset_inds = term | trunc
         if reset_inds.any() and auto_reset:
@@ -272,7 +274,7 @@ class BaseEnv:
 
         self.obs_buf = self._get_obs()
 
-        return self.obs_buf, self.reward_buf, term, trunc, self._step_info()
+        return self.obs_buf, self.reward_buf, term, trunc, self._step_info() | {"profit": self.profit_buf}
 
     def _action_amounts(self, action: torch.Tensor) -> tuple[torch.Tensor, ...]:
         """Decoded (N, P, K, W) levels -> applied amounts."""

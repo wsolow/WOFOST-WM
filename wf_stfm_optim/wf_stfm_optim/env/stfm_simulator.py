@@ -42,27 +42,39 @@ class StfmSimulator:
         self.space = space
         self.device = device
 
-    def build(self, U: np.ndarray, repeat: int):
-        """A fresh STFM with ``len(U) * repeat`` copies holding the candidates in ``U``."""
-        U = np.atleast_2d(U)
+    def build(self, U, repeat: int):
+        """A fresh STFM with ``len(U) * repeat`` copies holding the candidates in ``U``.
+
+        A torch ``U`` keeps the graph from ``U`` to every parameter.
+        """
+        U = (U.unsqueeze(0) if U.ndim == 1 else U) if torch.is_tensor(U) else np.atleast_2d(U)
         model = self.model_cls(None, self.base_params, self.device, num_models=U.shape[0] * repeat)
         self.space.apply(model, U, repeat=repeat)
         model.reset()
         return model
 
-    @torch.no_grad()
-    def replay(self, data: dict, U: np.ndarray) -> torch.Tensor:
+    def replay(self, data: dict, U, grad: bool = False) -> torch.Tensor:
         """Run P candidates over every season in ``data`` (``StfmDataset.stacked``).
 
-        Returns predicted outputs (P, D, N, Vout).
+        Returns predicted outputs (P, D, N, Vout). With ``grad=True`` and a torch ``U``
+        the result is differentiable w.r.t. ``U`` (backprop through the whole season).
         """
-        U = np.atleast_2d(U)
+        if grad:
+            if not torch.is_tensor(U):
+                raise TypeError("replay(grad=True) needs a torch tensor U")
+            with torch.enable_grad():
+                return self._replay(data, U)
+        with torch.no_grad():
+            return self._replay(data, U)
+
+    def _replay(self, data: dict, U) -> torch.Tensor:
+        U = (U.unsqueeze(0) if U.ndim == 1 else U) if torch.is_tensor(U) else np.atleast_2d(U)
         P = U.shape[0]
         D, N, _ = data["inputs"].shape
         model = self.build(U, N)
         tile = lambda x: x.repeat(P, *([1] * (x.ndim - 1)))  # (N, ...) -> (P*N, ...)
         dates = np.tile(data["dates"], (1, P))  # (D, P*N)
-        preds = torch.empty((D, P * N, len(self.output_vars)), device=self.device)
+        preds = []
         for t in range(D):
             if data["step_start"][t]:
                 a = tile(data["actions"][t])
@@ -71,8 +83,8 @@ class StfmSimulator:
             kin = TensorDict({k: tile(data["inputs"][t, :, i]) for i, k in enumerate(self.input_vars)})
             model.calc_rates(dates[t], drv, kin)
             model.integrate(dates[t], kin, 1.0)
-            preds[t] = model.get_output(self.output_vars)
-        return preds.reshape(D, P, N, -1).permute(1, 0, 2, 3)
+            preds.append(model.get_output(self.output_vars))
+        return torch.stack(preds).reshape(D, P, N, -1).permute(1, 0, 2, 3)
 
 
 def true_inputs(base_env, input_vars) -> torch.Tensor:

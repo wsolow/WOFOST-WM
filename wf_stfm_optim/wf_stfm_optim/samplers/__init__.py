@@ -10,7 +10,6 @@ from wf_stfm_optim.samplers.base import Allocator, DayContext, Sampler, Score, S
 from wf_stfm_optim.samplers.scores import (
     ConstantScore,
     DecisionDisagreement,
-    EventTrigger,
     ParameterInformation,
     PredictionUncertainty,
 )
@@ -22,7 +21,6 @@ def build_score(cfg) -> Score:
         "prediction_uncertainty": lambda: PredictionUncertainty(),
         "parameter_information": lambda: ParameterInformation(obs_std=cfg.obs_std),
         "decision_disagreement": lambda: DecisionDisagreement(),
-        "event": lambda: EventTrigger(lags=list(cfg.event_lags), rain_threshold=cfg.rain_threshold),
     }
     if cfg.score not in scores:
         raise ValueError(f"Unknown score {cfg.score!r}; choose from {sorted(scores)}")
@@ -55,7 +53,6 @@ __all__ = [
     "ConstantScore",
     "DayContext",
     "DecisionDisagreement",
-    "EventTrigger",
     "FixedAllocator",
     "ParameterInformation",
     "PlannedAllocator",

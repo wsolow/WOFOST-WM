@@ -95,7 +95,7 @@ class StfmLoop:
         metrics["seconds"] = time.time() - t0
         self.logger.log("eval", episode, metrics)
         print(
-            f"[EVAL][{episode:4d}] reward {metrics['reward']:7.2f} (+-{metrics['reward_std']:.2f})  "
+            f"[EVAL][{episode:4d}] profit {metrics['profit']:9.2f} (+-{metrics['profit_std']:.2f})  "
             + "  ".join(f"{k} {v:.4f}" for k, v in metrics.items() if k.startswith("forecast_rmse"))
             + f"  param_err {metrics['param_error']:.4f}",
             flush=True,
@@ -133,7 +133,7 @@ class StfmLoop:
                 "samples": int(traj.obs_mask.sum()),
                 "samples_per_env": traj.obs_mask.sum(axis=0).tolist(),
                 "sample_days": [np.flatnonzero(traj.obs_mask[:, e]).tolist() for e in range(traj.num_seasons)],
-                "reward": float(traj.rewards.sum(axis=0).mean()),
+                "profit": float(traj.profits.sum(axis=0).mean()),
                 "total_samples": self.dataset.num_observed,
                 "planned_oracle": traj.meta.get("planned_oracle", False),
                 "param_error": self._param_error(theta),
@@ -143,7 +143,7 @@ class StfmLoop:
             }
             self.logger.log("episode", ep, record)
             print(
-                f"[EP ][{ep:4d}] years {years} samples {record['samples']} reward {record['reward']:.2f} "
+                f"[EP ][{ep:4d}] years {years} samples {record['samples']} profit {record['profit']:.2f} "
                 f"fit_loss {record.get('fit_loss', float('nan')):.5f} param_err {record['param_error']:.4f} "
                 f"({record['seconds']:.0f}s)",
                 flush=True,

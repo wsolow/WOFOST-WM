@@ -29,7 +29,8 @@ class Trajectories:
     obs_values: np.ndarray  # (D, N, Vout) sampled (possibly noisy) outputs; only valid where obs_mask
     output_vars: list[str]
     init_crop: np.ndarray | None = None  # (N, Vc)
-    rewards: np.ndarray | None = None  # (S, N)
+    profits: np.ndarray | None = None  # (S, N) per-step profit (BaseEnv._get_profit)
+    rewards: np.ndarray | None = None  # (S, N) legacy: training reward, only in files saved before profit
     actions_chosen: np.ndarray | None = None  # (S, N, 4)
     meta: dict = field(default_factory=dict)
 
@@ -83,6 +84,7 @@ class Trajectories:
             obs_values=values,
             output_vars=output_vars,
             init_crop=arrays.get("init_crop"),
+            profits=arrays.get("profits"),
             rewards=arrays.get("rewards"),
             actions_chosen=arrays.get("actions_chosen"),
             meta=dict(meta or {}),
@@ -197,6 +199,7 @@ def load_npz(path: str, output_vars) -> list[Trajectories]:
             "dates",
             "step_start",
             "init_crop",
+            "profits",
             "rewards",
             "actions_chosen",
             "obs_mask",

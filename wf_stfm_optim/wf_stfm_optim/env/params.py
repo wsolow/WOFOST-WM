@@ -171,6 +171,36 @@ class ParamSpace:
             out[name] = table
         return out
 
+    def decode_torch(self, U: torch.Tensor) -> dict:
+        """Differentiable ``decode`` for a (P, d) tensor; same float64 arithmetic, same order.
+
+        Returns name -> (P,) or (P, 2n) tensors in ``U``'s dtype and device.
+        """
+        U = U.unsqueeze(0) if U.ndim == 1 else U
+        P = U.shape[0]
+        raw = {key: torch.full((P,), v, dtype=U.dtype, device=U.device) for key, v in self._fixed.items()}
+        for j, c in enumerate(self.coords):
+            raw[(c.name, c.kind, c.index)] = c.lo + U[:, j] * (c.hi - c.lo)
+        out = {}
+        for name in self.names:
+            value = self.base[name]
+            if not _is_table(value):
+                out[name] = raw[(name, "scalar", 0)]
+                continue
+            n = len(value) // 2
+            base = torch.as_tensor(value, dtype=U.dtype, device=U.device)
+            if name in self.y_only:
+                xs = [base[2 * i].expand(P) for i in range(n)]
+            else:
+                x = raw[(name, "x0", 0)]
+                xs = [x]
+                for i in range(1, n):
+                    x = x + raw[(name, "dx", i)]
+                    xs.append(x)
+            ys = [raw[(name, "y", i)] for i in range(n)]
+            out[name] = torch.stack([v for pair in zip(xs, ys) for v in pair], dim=1)
+        return out
+
     def to_dict(self, u: np.ndarray) -> dict:
         """Full FParams dict (base values plus the fitted ones) for one unit vector."""
         values = self.decode(u[None])
@@ -183,14 +213,22 @@ class ParamSpace:
         """Write a batch of P unit vectors into ``model`` with ``num_models == P * repeat``.
 
         Model ``p * repeat + r`` gets candidate ``p``. Call ``model.reset()`` afterwards:
-        some initial states are derived from parameters.
+        some initial states are derived from parameters. A torch ``U`` keeps the autograd graph (params become differentiable functions of ``U``);
+        a numpy ``U`` gives the same values without a graph.
         """
-        values = self.decode(U)
-        P = np.atleast_2d(U).shape[0]
+        if torch.is_tensor(U):
+            values = self.decode_torch(U)
+            P = values[self.names[0]].shape[0] if self.names else (U.shape[0] if U.ndim == 2 else 1)
+        else:
+            values = self.decode(U)
+            P = np.atleast_2d(U).shape[0]
         if model.num_models != P * repeat:
             raise ValueError(f"Model has {model.num_models} copies, expected {P} x {repeat}")
         for name, v in values.items():
-            t = torch.as_tensor(np.repeat(v, repeat, axis=0), dtype=torch.float32, device=model.device)
+            if torch.is_tensor(v):
+                t = v.repeat_interleave(repeat, dim=0).to(device=model.device, dtype=torch.float32)
+            else:
+                t = torch.as_tensor(np.repeat(v, repeat, axis=0), dtype=torch.float32, device=model.device)
             set_param(model, name, t)
 
 

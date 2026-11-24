@@ -23,6 +23,21 @@ from wf_engine.models.states_rates import (
 )
 
 
+def masked_set(old: torch.Tensor, mask: torch.Tensor, new) -> torch.Tensor:
+    """Functional ``old[mask] = new[mask]`` (``new`` may be a scalar or a full-size tensor).
+
+    Returns a new tensor instead of writing in place, so autograd can differentiate
+    through it and tensors aliased with ``old`` (e.g. parameters) are never modified.
+    Values are identical to the in-place assignment, including the cast to ``old.dtype``.
+    """
+    if mask.dtype != torch.bool:
+        index, mask = mask, torch.zeros(old.shape[0], dtype=torch.bool, device=old.device)
+        mask[index] = True
+    if not torch.is_tensor(new):
+        new = torch.tensor(new, dtype=old.dtype, device=old.device)
+    return torch.where(mask, new.to(old.dtype), old)
+
+
 class Model:
     def __init__(self) -> None:
         pass

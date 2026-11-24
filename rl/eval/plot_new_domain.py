@@ -14,7 +14,7 @@ The three configurations are:
 * both: modified MParams and the matching modified FParams
 
 The resulting interactive Plotly figure contains one subplot for every
-observation, reward, and applied action variable.
+observation, profit, and applied action variable.
 """
 
 from __future__ import annotations
@@ -87,7 +87,7 @@ def _run_configuration(
 
         if hasattr(policy, "reset"):
             policy.reset()
-        rewards, _, actions, observations = run_episode_with_years(
+        profits, _, actions, observations = run_episode_with_years(
             env, policy, (args.year, args.year), max_steps=args.max_steps
         )
         observation_names = list(env_cfg.WConfig.crop_output) + list(env_cfg.WConfig.weather_output)
@@ -117,7 +117,7 @@ def _run_configuration(
                 forecast_values = forecast_flat.reshape(len(observations), 1, len(forecast_names))
         return (
             observation_names,
-            rewards[:, 0],
+            profits[:, 0],
             actions[:, 0],
             observations[:, : len(observation_names)],
             forecast_names,
@@ -196,12 +196,12 @@ def main() -> None:
     observation_names = None
     for evaluation in EVALUATIONS:
         print(f"[INFO] Evaluating {evaluation}")
-        names, rewards, actions, observations, forecast_names, forecast_values = _run_configuration(
+        names, profits, actions, observations, forecast_names, forecast_values = _run_configuration(
             log_dir, crop_dir, evaluation, stfm, args, checkpoint
         )
         observation_names = names
         trajectories[evaluation] = {
-            "reward": rewards,
+            "profit": profits,
             "actions": actions,
             "observations": observations,
             "forecast_names": forecast_names,
@@ -210,16 +210,16 @@ def main() -> None:
 
     wso_index = observation_names.index("WSO")
     print(f"\n=== Year {args.year} statistics ===")
-    print("configuration        yield      reward   n_applied   w_applied")
+    print("configuration        yield      profit   n_applied   w_applied")
     for evaluation in EVALUATIONS:
         trajectory = trajectories[evaluation]
         max_yield = trajectory["observations"][:, wso_index].max()
-        reward = trajectory["reward"].sum()
+        profit = trajectory["profit"].sum()
         n_applied = trajectory["actions"][:, 0].sum()
         w_applied = trajectory["actions"][:, 3].sum()
-        print(f"{evaluation:<14} {max_yield:10.2f} {reward:10.2f} {n_applied:11.2f} {w_applied:11.2f}")
+        print(f"{evaluation:<14} {max_yield:10.2f} {profit:10.2f} {n_applied:11.2f} {w_applied:11.2f}")
 
-    # The left panel uses two columns: reward across the top and a 2x2
+    # The left panel uses two columns: profit across the top and a 2x2
     # action grid below it. The right panel is a 4x4 observation grid.
     observation_slots = list(observation_names) + [""] * (12 - len(observation_names))
     forecast_names = next(
@@ -238,7 +238,7 @@ def main() -> None:
         [None, None, {"type": "xy", "colspan": 4}, None, None, None],
     ]
     subplot_titles = [
-        "reward",
+        "profit",
         *observation_slots[0:4],
         "N applied",
         "P applied",
@@ -259,9 +259,9 @@ def main() -> None:
         subplot_titles=subplot_titles,
     )
 
-    # Reward occupies the top-left panel.
+    # Profit occupies the top-left panel.
     for evaluation in EVALUATIONS:
-        values = trajectories[evaluation]["reward"]
+        values = trajectories[evaluation]["profit"]
         _add_trace(
             fig,
             1,

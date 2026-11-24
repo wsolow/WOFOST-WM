@@ -1,9 +1,10 @@
+from wf_stfm_optim.optim.optimizers.adam import Adam
 from wf_stfm_optim.optim.optimizers.base import Objective, StfmOptimizer
 from wf_stfm_optim.optim.optimizers.bayesopt import BayesOpt
 from wf_stfm_optim.optim.optimizers.cmaes import CMAES
 from wf_stfm_optim.optim.optimizers.random_search import RandomSearch
 
-OPTIMIZERS = {"cmaes": CMAES, "bayesopt": BayesOpt, "random": RandomSearch}
+OPTIMIZERS = {"cmaes": CMAES, "bayesopt": BayesOpt, "random": RandomSearch, "adam": Adam}
 
 
 def build_optimizer(dim: int, cfg) -> StfmOptimizer:
@@ -13,4 +14,4 @@ def build_optimizer(dim: int, cfg) -> StfmOptimizer:
         raise ValueError(f"Unknown optimizer {cfg.name!r}; choose from {sorted(OPTIMIZERS)}") from exc
 
 
-__all__ = ["CMAES", "OPTIMIZERS", "BayesOpt", "Objective", "RandomSearch", "StfmOptimizer", "build_optimizer"]
+__all__ = ["Adam", "CMAES", "OPTIMIZERS", "BayesOpt", "Objective", "RandomSearch", "StfmOptimizer", "build_optimizer"]

@@ -10,7 +10,7 @@ import torch
 from tensordict import TensorDict
 from wf_engine.inputs.input_providers import DFTensorWeatherDataContainer
 from wf_engine.inputs.weather_util import daylength
-from wf_engine.models.base_model import BatchTensorModel
+from wf_engine.models.base_model import BatchTensorModel, masked_set
 from wf_engine.models.states_rates import (
     ParamTemplate,
     RatesTemplate,
@@ -92,10 +92,10 @@ class Forecast_Vernalisation_TensorBatch(BatchTensorModel):
         s = self.states
         r = self.rates
 
-        s.VERN[inds] = 0.0
+        s.VERN = masked_set(s.VERN, inds, 0.0)
 
-        r.VERNR[inds] = 0.0
-        r.VERNFAC[inds] = 0.0
+        r.VERNR = masked_set(r.VERNR, inds, 0.0)
+        r.VERNFAC = masked_set(r.VERNFAC, inds, 0.0)
 
         self._force_vernalisation[inds] = 0.0
         self._IS_VERNALIZED[inds] = 0.0
@@ -295,16 +295,16 @@ class Forecast_Phenology_TensorBatch(BatchTensorModel):
         DVS = -0.1
         self._STAGE[inds] = 1.0
 
-        s.DVS[inds] = DVS
-        s.TSUM[inds] = 0.0
-        s.TSUME[inds] = 0.0
-        s.DATBE[inds] = 0.0
-        s.PHENO[inds] = math.floor(DVS)
+        s.DVS = masked_set(s.DVS, inds, DVS)
+        s.TSUM = masked_set(s.TSUM, inds, 0.0)
+        s.TSUME = masked_set(s.TSUME, inds, 0.0)
+        s.DATBE = masked_set(s.DATBE, inds, 0.0)
+        s.PHENO = masked_set(s.PHENO, inds, math.floor(DVS))
 
-        r.DTSUME[inds] = 0.0
-        r.DTSUM[inds] = 0.0
-        r.DVR[inds] = 0.0
-        r.RDEM[inds] = 0.0
+        r.DTSUME = masked_set(r.DTSUME, inds, 0.0)
+        r.DTSUM = masked_set(r.DTSUM, inds, 0.0)
+        r.DVR = masked_set(r.DVR, inds, 0.0)
+        r.RDEM = masked_set(r.RDEM, inds, 0.0)
 
         if torch.any(self.params.IDSL >= 2):
             self.vernalisation.reset(inds=inds)

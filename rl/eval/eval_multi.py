@@ -9,7 +9,7 @@ from rl.eval.eval_util import add_common_eval_args, evaluate_many, resolve_check
 
 def main():
     parser = argparse.ArgumentParser(
-        description="Evaluate several trained RSL-RL agents and collect [max yield, reward]."
+        description="Evaluate several trained RSL-RL agents and collect [max yield, profit]."
     )
     parser.add_argument("--log_dirs", type=str, nargs="+", required=True, help="One or more log directories")
     parser.add_argument(
@@ -38,7 +38,7 @@ def main():
         checkpoints = resolve_checkpoints(args.log_dirs, checkpoints)
     results = evaluate_many(args.log_dirs, checkpoints, args, override_cfg)
 
-    print("\n=== Results: [max_yield, reward] ===")
+    print("\n=== Results: [max_yield, profit] ===")
     for d, r in zip(args.log_dirs, results):
         print(f"{d}: [{r[0]:.2f}, {r[1]:.2f}]")
 
