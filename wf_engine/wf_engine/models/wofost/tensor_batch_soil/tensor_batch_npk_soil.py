@@ -220,9 +220,9 @@ class NPK_Soil_TensorBatch(BatchTensorModel):
         s.PAVAIL = s.PAVAIL + r.RPAVAIL * delt
         s.KAVAIL = s.KAVAIL + r.RKAVAIL * delt
 
-        s.NAVAIL = torch.min(s.NAVAIL, p.NMAX)
-        s.PAVAIL = torch.min(s.PAVAIL, p.PMAX)
-        s.KAVAIL = torch.min(s.KAVAIL, p.KMAX)
+        s.NAVAIL = torch.min(s.NAVAIL, p.NMAX).clamp(min=0.0)
+        s.PAVAIL = torch.min(s.PAVAIL, p.PMAX).clamp(min=0.0)
+        s.KAVAIL = torch.min(s.KAVAIL, p.KMAX).clamp(min=0.0)
 
         self.states._update_kiosk()
 

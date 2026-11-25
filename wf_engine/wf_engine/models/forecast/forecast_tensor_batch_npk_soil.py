@@ -215,9 +215,9 @@ class Forecast_NPK_Soil_TensorBatch(BatchTensorModel):
         s.PAVAIL = s.PAVAIL + r.RPAVAIL * delt
         s.KAVAIL = s.KAVAIL + r.RKAVAIL * delt
 
-        s.NAVAIL = torch.min(s.NAVAIL, p.NMAX)
-        s.PAVAIL = torch.min(s.PAVAIL, p.PMAX)
-        s.KAVAIL = torch.min(s.KAVAIL, p.KMAX)
+        s.NAVAIL = torch.min(s.NAVAIL, p.NMAX).clamp(min=0.0)
+        s.PAVAIL = torch.min(s.PAVAIL, p.PMAX).clamp(min=0.0)
+        s.KAVAIL = torch.min(s.KAVAIL, p.KMAX).clamp(min=0.0)
 
     def apply_action(self, n: torch.Tensor, p: torch.Tensor, k: torch.Tensor, w: torch.Tensor) -> None:
         """Apply fertilization actions."""
