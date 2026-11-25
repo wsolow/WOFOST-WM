@@ -46,7 +46,7 @@ def write_scripts(chunks: list[list[str]], save_dir: Path) -> list[Path]:
     (save_dir / "output").mkdir(exist_ok=True)
 
     written = []
-    for index, commands in enumerate(chunks, start=1):
+    for index, commands in enumerate(chunks, start=53):
         name = f"wmwofost_{index}"
         destination = save_dir / f"{name}.sh"
         destination.write_text(slurm_script(name, commands))
