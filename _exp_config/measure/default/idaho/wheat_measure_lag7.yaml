@@ -1,5 +1,5 @@
 MConfig:
-    config_fpath: _config/_crop_config/nitro_mod/wheat.yaml
+    config_fpath: _config/_crop_config/wheat/default/wheat.yaml
     model: WOFOST_TensorBatch
 FConfig: {}
 WConfig:
@@ -22,7 +22,7 @@ EnvConfig:
     fert_amount: 20   # kg/ha
     irrig_amount: 1 # cm/ha
     action_interval: 1
-    lag_time: 0
+    lag_time: 7
     normalize_obs: True
     past_weather: avg # all, avg, None
     future_weather: None # all, avg, None

@@ -1,5 +1,5 @@
 MConfig:
-    config_fpath: _config/_crop_config/nitro_mod/wheat.yaml
+    config_fpath: _config/_crop_config/wheat/nitro_mod/wheat.yaml
     model: WOFOST_TensorBatch
 FConfig: {}
 WConfig:
