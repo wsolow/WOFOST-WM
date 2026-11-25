@@ -1,0 +1,45 @@
+MConfig:
+    config_fpath: _config/_crop_config/potato/nitro_mod1/potato.yaml
+    model: WOFOST_TensorBatch
+FConfig: {}
+WConfig:
+    latitude: 43.5
+    longitude: -113.5 
+    weather_input: [TEMP, TMIN, RAIN, IRRAD, DAYL, LAT, ET0, E0, ES0]
+    crop_output: [WSO, NAVAIL, TOTN, SM, TOTIRRIG, DVS, DSN, DSI]
+    weather_output: [TEMP, RAIN, IRRAD]
+    start_day: 01
+    start_month: 01
+    year_range: [1984, 2010]
+EnvConfig:
+    task: sample-wf-v0
+    num_envs: 1024
+    seed: 0
+    device: cuda
+    num_days: 250
+    action_space: "discrete"
+    npkw_actions: [5, 0, 0, 5]
+    fert_amount: 20   # kg/ha
+    irrig_amount: 1 # cm/ha
+    action_interval: 1
+    lag_time: 0
+    normalize_obs: True
+    past_weather: avg # all, avg, None
+    future_weather: None # all, avg, None
+    future_weather_len: 7
+    future_weather_noise: 0.0
+    reward_model: diffcost
+MeasureConfig:
+    measure_vars: [NAVAIL, SM]  # subset of WConfig.crop_output
+    action_mode: joint          # joint (fert + measure each step) | exclusive (fert OR measure)
+    measure_all: False          # one action reveals all measure_vars
+    noisy: False                # adds a cheaper noisy-measure level
+    costs:       {NAVAIL: 20.0, SM: 5.0}
+    noisy_costs: {NAVAIL: 12.5, SM: 2.5}
+    noise_std:   {NAVAIL: 5.0, SM: 0.02}  # raw units
+    cost_multiplier: 1.0
+    fill: placeholder           # placeholder | last
+    mask_value: 0.0             # in normalized space when normalize_obs is True
+    obs_mask: True              # append measured-this-step flags
+    obs_age: False              # append steps since last measurement
+    reveal_on_reset: True
