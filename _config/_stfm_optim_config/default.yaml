@@ -8,7 +8,7 @@ params:
   zero_bounds: [0.0, 1.0]
 optim:
   name: cmaes          # cmaes | bayesopt | random | adam
-  iters: 20
+  iters: 10
   popsize: null
   sigma0: 0.2
   sigma_min_refit: 0.05

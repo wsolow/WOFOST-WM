@@ -10,10 +10,21 @@ is evaluated three times:
 * new MParams + FParams: ``wheat.yaml`` plus the STFM file
   (``wheat_nitrogen.yaml``, ``wheat_phenology.yaml``, or ``wheat_waterbalance.yaml``)
 
+The STFM type of each run is read from its saved ``configs/env_config.yaml``
+(forecasting model class, see ``STFM_NAMES``), so both folder layouts work:
+``<experiment>/<variant>/<stfm>/<run>`` and ``<experiment>/<variant>/<run>``.
+Runs without a forecasting model (e.g. ``base``/``forecast`` variants) are not
+re-evaluated for MParams + FParams: the FParams have no effect there, so the
+MParams results are copied into that column.
+
+A warning is printed when ``--crop_dir`` holds the same parameters the runs were
+trained with (the "new" domain would then be the training domain).
+
 ``--latitude`` / ``--longitude`` override ``WConfig`` (weather location) for all three
 evaluations; an omitted value keeps the trained run's setting.
 
-Means across seeds in the same folder are written to ``domain_eval.csv`` in ``--exp_dir``.
+Means across seeds in the same folder are written to ``domain_eval.csv`` (or
+``<fname>_domain_eval.csv``) in ``--exp_dir``.
 """
 
 import argparse
@@ -32,6 +43,12 @@ STFM = {
     "pheno": "wheat_phenology.yaml",
     "water": "wheat_waterbalance.yaml",
 }
+# Forecasting model class -> STFM name used for crop config files and bounds
+STFM_NAMES = {
+    "Forecast_NPK_Soil_TensorBatch": "nitro",
+    "Forecast_WaterbalanceFD_TensorBatch": "water",
+    "Forecast_Phenology_TensorBatch": "pheno",
+}
 # FConfig/FParams key of the single forecasting model in the reference configs.
 FORECAST_NAME = "forecasting"
 EVALUATIONS = ("base", "mparams", "both")
@@ -46,7 +63,9 @@ def _section(path: Path, section: str):
     return OmegaConf.create({section: document[section]})
 
 
-def domain_overrides(crop_dir: Path, stfm: str, evaluation: str, latitude=None, longitude=None):
+def domain_overrides(
+    crop_dir: Path, stfm: str | None, evaluation: str, latitude=None, longitude=None, forecast_name=FORECAST_NAME
+):
     """Build the override config for one of the three evaluations.
 
     When latitude/longitude are given, WConfig is overridden for every evaluation;
@@ -55,20 +74,20 @@ def domain_overrides(crop_dir: Path, stfm: str, evaluation: str, latitude=None, 
     weather = OmegaConf.create({"WConfig": {"latitude": latitude, "longitude": longitude}})
     if evaluation == "base":
         return weather
-    if stfm not in STFM:
-        raise ValueError(f"No param file for stfm {stfm!r}")
     mparams = _section(crop_dir / "wheat.yaml", "MParams")
     if evaluation == "mparams":
         return OmegaConf.merge(mparams, weather)
     if evaluation == "both":
-        fparams = OmegaConf.create({"FParams": {FORECAST_NAME: _section(crop_dir / STFM[stfm], "FParams").FParams}})
+        if stfm not in STFM:
+            raise ValueError(f"No param file for stfm {stfm!r}")
+        fparams = OmegaConf.create({"FParams": {forecast_name: _section(crop_dir / STFM[stfm], "FParams").FParams}})
         return OmegaConf.merge(mparams, fparams, weather)
     raise ValueError(f"Unknown evaluation {evaluation!r}")
 
 
 def _mean(results: list[list[float]]) -> tuple[float, float, float, float, int]:
     arr = np.asarray(results, dtype=float)
-    if arr.size == 0:
+    if arr.size == 0 or np.isnan(arr).all():
         return float("nan"), float("nan"), float("nan"), float("nan"), 0
     mean = np.nanmean(arr, axis=0)
     n_ok = int(np.isfinite(arr[:, 0]).sum())
@@ -129,32 +148,145 @@ def _write_table(writer, rows: list[list[str]]) -> None:
         )
 
 
-def _split_group(parent: str) -> tuple[str, str, str]:
+def _split_group(parent: str) -> tuple[str, str, str | None]:
+    """Split a group folder into (experiment, variant, stfm-from-folder).
+
+    Old layout ``<experiment>/<variant>/<stfm>``: the last folder is an STFM name.
+    New layout ``<experiment>/<variant>``: stfm is None and comes from the run configs.
+    """
     parts = Path(parent).parts
-    stfm = parts[-1] if parts else ""
-    variant = parts[-2] if len(parts) > 1 else ""
-    experiment = str(Path(*parts[:-2])) if len(parts) > 2 else ""
-    return experiment, variant, stfm
+    if parts and parts[-1] in STFM:
+        variant = parts[-2] if len(parts) > 1 else ""
+        experiment = str(Path(*parts[:-2])) if len(parts) > 2 else ""
+        return experiment, variant, parts[-1]
+    variant = parts[-1] if parts else ""
+    experiment = str(Path(*parts[:-1])) if len(parts) > 1 else ""
+    return experiment, variant, None
 
 
-def evaluate_domains(groups: dict[str, list[str]], crop_dir: Path, args) -> dict:
+def _run_config(run: str):
+    path = Path(run) / "configs" / "env_config.yaml"
+    return OmegaConf.load(path) if path.is_file() else None
+
+
+def _forecaster(env_cfg) -> tuple[str | None, str | None]:
+    """(FConfig key, model class) of the run's forecasting model, or (None, None) if it has none."""
+    fconfig = env_cfg.get("FConfig") or {}
+    if not fconfig:
+        return None, None
+    if FORECAST_NAME in fconfig:
+        name = FORECAST_NAME
+    elif len(fconfig) == 1:
+        name = next(iter(fconfig))
+    else:
+        raise ValueError(f"Several forecasting models {list(fconfig)}; expected {FORECAST_NAME!r}")
+    return name, fconfig[name].get("model")
+
+
+def infer_run(run: str, folder_stfm: str | None) -> dict:
+    """STFM info for one run, from its saved env config (folder name as fallback).
+
+    Returns {"stfm", "forecast_name", "has_forecaster", "env_cfg"}. ``has_forecaster``
+    is False when FConfig is empty; then "both" equals "mparams" and is copied.
+    """
+    env_cfg = _run_config(run)
+    if env_cfg is None:
+        print(f"[WARN][EVAL] {run}: no configs/env_config.yaml, using folder stfm {folder_stfm!r}")
+        return {"stfm": folder_stfm, "forecast_name": FORECAST_NAME, "has_forecaster": True, "env_cfg": None}
+    name, model = _forecaster(env_cfg)
+    if name is None:
+        return {"stfm": folder_stfm, "forecast_name": None, "has_forecaster": False, "env_cfg": env_cfg}
+    stfm = STFM_NAMES.get(model)
+    if stfm is None:
+        print(f"[WARN][EVAL] {run}: unknown forecasting model {model!r}, using folder stfm {folder_stfm!r}")
+        stfm = folder_stfm
+    elif folder_stfm is not None and folder_stfm != stfm:
+        print(
+            f"[WARN][EVAL] {run}: folder says stfm {folder_stfm!r} but config model {model} is {stfm!r}; using config"
+        )
+    return {"stfm": stfm, "forecast_name": name, "has_forecaster": True, "env_cfg": env_cfg}
+
+
+def infer_groups(groups: dict[str, list[str]]) -> dict[str, list[dict]]:
+    return {parent: [infer_run(run, _split_group(parent)[2]) for run in runs] for parent, runs in groups.items()}
+
+
+def _stfm_label(infos: list[dict]) -> str:
+    names = sorted({info["stfm"] for info in infos if info["stfm"]}, key=lambda name: _sort_key(name, _STFM_ORDER))
+    return "+".join(names) if names else "none"
+
+
+def _same_section(trained_fpath, target: Path, section: str) -> bool | None:
+    """True if the trained config file and target file have identical ``section``; None if not comparable."""
+    if not trained_fpath or not Path(trained_fpath).is_file() or not target.is_file():
+        return None
+    trained, new = OmegaConf.load(trained_fpath), OmegaConf.load(target)
+    if section not in trained or section not in new:
+        return None
+    return OmegaConf.to_container(trained[section]) == OmegaConf.to_container(new[section])
+
+
+def check_domain_change(inferred: dict[str, list[dict]], crop_dir: Path) -> None:
+    """Warn when crop_dir holds the same MParams/FParams the runs were trained with."""
+    checks = {}  # (trained file, target file, section) -> groups
+    for parent, infos in inferred.items():
+        for info in infos:
+            env_cfg = info["env_cfg"]
+            if env_cfg is None:
+                continue
+            mfpath = (env_cfg.get("MConfig") or {}).get("config_fpath")
+            checks.setdefault((mfpath, crop_dir / "wheat.yaml", "MParams"), set()).add(parent)
+            if info["has_forecaster"] and info["stfm"] in STFM:
+                ffpath = env_cfg.FConfig[info["forecast_name"]].get("config_fpath")
+                checks.setdefault((ffpath, crop_dir / STFM[info["stfm"]], "FParams"), set()).add(parent)
+    for (trained, target, section), parents in checks.items():
+        same = _same_section(trained, target, section)
+        if same is None:
+            print(f"[WARN][EVAL] Could not compare trained {section} ({trained}) with {target}")
+        elif same:
+            print(
+                f"[WARN][EVAL] {target} has the same {section} as training file {trained}: "
+                f"the new-domain evaluation is the training domain for {len(parents)} group(s): "
+                + ", ".join(sorted(parents))
+            )
+
+
+def evaluate_domains(groups: dict[str, list[str]], crop_dir: Path, args, inferred: dict[str, list[dict]]) -> dict:
     summary = {}
     for parent, runs in groups.items():
-        _, _, stfm = _split_group(parent)
-        print(f"\n[INFO][EVAL] Group {parent} ({len(runs)} runs)")
+        infos = inferred[parent]
+        print(f"\n[INFO][EVAL] Group {parent} ({len(runs)} runs, stfm {_stfm_label(infos)})")
         checkpoints = resolve_checkpoints(runs, [None] * len(runs)) if args.rl else [None] * len(runs)
         by_eval = {}
-        for evaluation in EVALUATIONS:
+        for evaluation in ("base", "mparams"):
             print(f"[INFO][EVAL] {parent}: {evaluation}")
-            try:
-                override = domain_overrides(crop_dir, stfm, evaluation, args.latitude, args.longitude)
-            except ValueError as exc:
-                print(f"[ERROR][EVAL] {parent} {evaluation}: {exc}")
-                by_eval[evaluation] = [[float("nan")] * 4 for _ in runs]
-                continue
+            override = domain_overrides(crop_dir, None, evaluation, args.latitude, args.longitude)
             by_eval[evaluation] = evaluate_many(runs, checkpoints, args, override)
 
-        record = {"runs": []}
+        # "both": runs without a forecaster copy mparams; the rest are evaluated per (stfm, FConfig key).
+        print(f"[INFO][EVAL] {parent}: both")
+        both = [None] * len(runs)
+        subsets = {}
+        for index, info in enumerate(infos):
+            if info["has_forecaster"]:
+                subsets.setdefault((info["stfm"], info["forecast_name"]), []).append(index)
+            else:
+                both[index] = list(by_eval["mparams"][index])
+        if any(not info["has_forecaster"] for info in infos):
+            print(f"[INFO][EVAL] {parent}: no forecasting model, copying mparams results to both")
+        for (stfm, forecast_name), indices in subsets.items():
+            try:
+                override = domain_overrides(crop_dir, stfm, "both", args.latitude, args.longitude, forecast_name)
+            except ValueError as exc:
+                print(f"[ERROR][EVAL] {parent} both: {exc}")
+                results = [[float("nan")] * 4 for _ in indices]
+            else:
+                results = evaluate_many([runs[i] for i in indices], [checkpoints[i] for i in indices], args, override)
+            for index, result in zip(indices, results):
+                both[index] = result
+        by_eval["both"] = both
+
+        record = {"stfm": _stfm_label(infos), "runs": []}
         for evaluation in EVALUATIONS:
             max_yield, profit, n_applied, w_applied, n_ok = _mean(by_eval[evaluation])
             record[evaluation] = {
@@ -188,8 +320,8 @@ def write_domain_csv(path: Path, summary: dict) -> None:
     """Wide mean table, then one row per run and evaluation. Numbers use 2 decimals."""
     parsed = []
     for parent, group in summary.items():
-        experiment, variant, stfm = _split_group(parent)
-        parsed.append((experiment, variant, stfm, group))
+        experiment, variant, _ = _split_group(parent)
+        parsed.append((experiment, variant, group["stfm"], group))
 
     means = [
         [
@@ -283,8 +415,9 @@ def _json_summary(summary: dict) -> dict:
         result[parent] = {
             evaluation: {key: (_json_value(value) if key != "n" else int(value)) for key, value in values.items()}
             for evaluation, values in group.items()
-            if evaluation != "runs"
+            if evaluation in EVALUATIONS
         }
+        result[parent]["stfm"] = group["stfm"]
         result[parent]["runs"] = [
             {
                 "log_dir": run["log_dir"],
@@ -310,7 +443,7 @@ def main():
         required=True,
         help="Directory with target wheat.yaml and the nitrogen, phenology, and water-balance forecast files",
     )
-    parser.add_argument("--fname", type=str, help="Name of file prefix")
+    parser.add_argument("--fname", type=str, default=None, help="Output file prefix (default: none)")
     parser.add_argument(
         "--latitude",
         type=float,
@@ -332,9 +465,6 @@ def main():
         parser.error(f"Not a directory: {exp_dir}")
     if not crop_dir.is_dir():
         parser.error(f"Not a directory: {crop_dir}")
-    missing = [name for name in ("wheat.yaml", *STFM.values()) if not (crop_dir / name).is_file()]
-    if missing:
-        parser.error(f"Missing {', '.join(missing)} in {crop_dir}")
     if args.latitude is not None or args.longitude is not None:
         print(
             f"[INFO][EVAL] Overriding WConfig: latitude={args.latitude}, longitude={args.longitude} "
@@ -346,7 +476,18 @@ def main():
         parser.error(f"No YYYYMMDD_HHMMSS run folders found under {exp_dir}")
 
     print(f"[INFO][EVAL] Found {sum(len(runs) for runs in groups.values())} runs in {len(groups)} groups")
-    summary = evaluate_domains(groups, crop_dir, args)
+    inferred = infer_groups(groups)
+    needed = {"wheat.yaml"} | {
+        STFM[info["stfm"]]
+        for infos in inferred.values()
+        for info in infos
+        if info["has_forecaster"] and info["stfm"] in STFM
+    }
+    missing = sorted(name for name in needed if not (crop_dir / name).is_file())
+    if missing:
+        parser.error(f"Missing {', '.join(missing)} in {crop_dir}")
+    check_domain_change(inferred, crop_dir)
+    summary = evaluate_domains(groups, crop_dir, args, inferred)
 
     print(
         "\n=== Domain evaluation: base | mparams | mparams+fparams, each [max_yield, profit, n_applied, w_applied] ==="
@@ -354,12 +495,12 @@ def main():
     print("Row order:")
     for index, (parent, group) in enumerate(summary.items(), start=1):
         counts = "/".join(str(group[evaluation]["n"]) for evaluation in EVALUATIONS)
-        print(f"  {index}. {parent} (n ok base/mparams/both = {counts} of {len(group['runs'])})")
+        print(f"  {index}. {parent} [stfm {group['stfm']}] (n ok base/mparams/both = {counts} of {len(group['runs'])})")
     print()
     for group in summary.values():
         print(_copy_row(group))
 
-    destination = exp_dir / f"{args.fname}_domain_eval.csv"
+    destination = exp_dir / (f"{args.fname}_domain_eval.csv" if args.fname else "domain_eval.csv")
     write_domain_csv(destination, summary)
     print(f"[INFO][EVAL] Wrote {destination}")
     json_destination = destination.with_suffix(".json")

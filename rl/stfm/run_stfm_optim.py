@@ -29,10 +29,10 @@ from wf_stfm_optim.env import StfmEnv, StfmSimulator
 from wf_stfm_optim.env.params import ParamSpace
 from wf_stfm_optim.stfm_pipeline import StfmLoop
 
-from rl.eval.eval_new_domain import STFM, domain_overrides
+from rl.eval.eval_new_domain import STFM, STFM_NAMES, domain_overrides
 from rl.eval.eval_util import best_checkpoint
 from rl.util import load_policy, load_runner
-from wf_stfm_optim import STFM_NAMES, build_optimizer, build_sampler, load_config
+from wf_stfm_optim import build_optimizer, build_sampler, load_config
 
 
 def parse_args():
