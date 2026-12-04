@@ -1,0 +1,23 @@
+python3 -m rl.train.train --env_config _exp_config/wheat/wrong_stfm/wheat_stfm_default_nitro1.yaml --log_dir _experiments/wheat/wrong_stfm/idaho_lag0/default/nitro_mod1/ --EnvConfig.seed 0 --num_iterations 2000
+python3 -m rl.train.train --env_config _exp_config/wheat/wrong_stfm/wheat_stfm_default_nitro1.yaml --log_dir _experiments/wheat/wrong_stfm/idaho_lag0/default/nitro_mod1/ --EnvConfig.seed 1 --num_iterations 2000
+python3 -m rl.train.train --env_config _exp_config/wheat/wrong_stfm/wheat_stfm_default_nitro1.yaml --log_dir _experiments/wheat/wrong_stfm/idaho_lag0/default/nitro_mod1/ --EnvConfig.seed 2 --num_iterations 2000
+
+python3 -m rl.train.train --env_config _exp_config/wheat/wrong_stfm/wheat_stfm_default_nitro2.yaml --log_dir _experiments/wheat/wrong_stfm/idaho_lag0/default/nitro_mod2/ --EnvConfig.seed 0 --num_iterations 2000
+python3 -m rl.train.train --env_config _exp_config/wheat/wrong_stfm/wheat_stfm_default_nitro2.yaml --log_dir _experiments/wheat/wrong_stfm/idaho_lag0/default/nitro_mod2/ --EnvConfig.seed 1 --num_iterations 2000
+python3 -m rl.train.train --env_config _exp_config/wheat/wrong_stfm/wheat_stfm_default_nitro2.yaml --log_dir _experiments/wheat/wrong_stfm/idaho_lag0/default/nitro_mod2/ --EnvConfig.seed 2 --num_iterations 2000
+
+python3 -m rl.train.train --env_config _exp_config/wheat/wrong_stfm/wheat_stfm_nitro1_default.yaml --log_dir _experiments/wheat/wrong_stfm/idaho_lag0/nitro_mod1/default/ --EnvConfig.seed 0 --num_iterations 2000
+python3 -m rl.train.train --env_config _exp_config/wheat/wrong_stfm/wheat_stfm_nitro1_default.yaml --log_dir _experiments/wheat/wrong_stfm/idaho_lag0/nitro_mod1/default/ --EnvConfig.seed 1 --num_iterations 2000
+python3 -m rl.train.train --env_config _exp_config/wheat/wrong_stfm/wheat_stfm_nitro1_default.yaml --log_dir _experiments/wheat/wrong_stfm/idaho_lag0/nitro_mod1/default/ --EnvConfig.seed 2 --num_iterations 2000
+
+python3 -m rl.train.train --env_config _exp_config/wheat/wrong_stfm/wheat_stfm_nitro1_nitro2.yaml --log_dir _experiments/wheat/wrong_stfm/idaho_lag0/nitro_mod1/nitro_mod2/ --EnvConfig.seed 0 --num_iterations 2000
+python3 -m rl.train.train --env_config _exp_config/wheat/wrong_stfm/wheat_stfm_nitro1_nitro2.yaml --log_dir _experiments/wheat/wrong_stfm/idaho_lag0/nitro_mod1/nitro_mod2/ --EnvConfig.seed 1 --num_iterations 2000
+python3 -m rl.train.train --env_config _exp_config/wheat/wrong_stfm/wheat_stfm_nitro1_nitro2.yaml --log_dir _experiments/wheat/wrong_stfm/idaho_lag0/nitro_mod1/nitro_mod2/ --EnvConfig.seed 2 --num_iterations 2000
+
+python3 -m rl.train.train --env_config _exp_config/wheat/wrong_stfm/wheat_stfm_nitro2_default.yaml --log_dir _experiments/wheat/wrong_stfm/idaho_lag0/nitro_mod2/default/ --EnvConfig.seed 0 --num_iterations 2000
+python3 -m rl.train.train --env_config _exp_config/wheat/wrong_stfm/wheat_stfm_nitro2_default.yaml --log_dir _experiments/wheat/wrong_stfm/idaho_lag0/nitro_mod2/default/ --EnvConfig.seed 1 --num_iterations 2000
+python3 -m rl.train.train --env_config _exp_config/wheat/wrong_stfm/wheat_stfm_nitro2_default.yaml --log_dir _experiments/wheat/wrong_stfm/idaho_lag0/nitro_mod2/default/ --EnvConfig.seed 2 --num_iterations 2000
+
+python3 -m rl.train.train --env_config _exp_config/wheat/wrong_stfm/wheat_stfm_nitro2_nitro1.yaml --log_dir _experiments/wheat/wrong_stfm/idaho_lag0/nitro_mod2/nitro_mod1/ --EnvConfig.seed 0 --num_iterations 2000
+python3 -m rl.train.train --env_config _exp_config/wheat/wrong_stfm/wheat_stfm_nitro2_nitro1.yaml --log_dir _experiments/wheat/wrong_stfm/idaho_lag0/nitro_mod2/nitro_mod1/ --EnvConfig.seed 1 --num_iterations 2000
+python3 -m rl.train.train --env_config _exp_config/wheat/wrong_stfm/wheat_stfm_nitro2_nitro1.yaml --log_dir _experiments/wheat/wrong_stfm/idaho_lag0/nitro_mod2/nitro_mod1/ --EnvConfig.seed 2 --num_iterations 2000
