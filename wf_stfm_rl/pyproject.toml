@@ -1,0 +1,39 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "wf_stfm_rl"
+version = "0.1.0"
+dependencies = ["numpy", "omegaconf", "pyyaml", "tensorboard", "torch", "discrete_rsl_rl", "wf_engine", "wf_gym", "wf_stfm_optim"]
+requires-python = ">=3.10"
+authors = [
+  {name = "Will Solow", email = "soloww@oregonstate.edu"},
+]
+maintainers = [
+  {name = "Will Solow", email = "soloww@oregonstate.edu"}
+]
+description = "RL sampling policies for STFM calibration in the WofostGym environment"
+readme = "README.md"
+license = {file = "LICENSE.md"}
+keywords = ["WOFOST", "active learning", "reinforcement learning"]
+classifiers = [
+  "Development Status :: 3 - Alpha",
+  "Programming Language :: Python"
+]
+
+[project.optional-dependencies]
+test = ["pytest"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = ["slow: end-to-end runs on a trained policy (minutes); run with -m slow"]
+addopts = "-m 'not slow'"
+
+[tool.uv.sources]
+discrete_rsl_rl = { path = "../discrete_rsl_rl", editable = true }
+wf_engine = { path = "../wf_engine", editable = true }
+wf_gym = { path = "../wf_gym", editable = true }
+wf_stfm_optim = { path = "../wf_stfm_optim", editable = true }
+
+[project.urls]

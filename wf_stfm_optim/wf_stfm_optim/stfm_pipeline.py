@@ -73,6 +73,11 @@ class StfmLoop:
         self.out_dir = Path(out_dir)
         self.space = online.space
         self.sim = online.sim
+        # Components that need the run (e.g. the claude optimizer / sampler: bridge dir, dataset)
+        for part in (optimizer, sampler):
+            attach = getattr(part, "attach", None)
+            if callable(attach):
+                attach(self)
 
     def _param_error(self, theta) -> float:
         if self.theta_true is None:

@@ -1,0 +1,43 @@
+# Base config for STFM sampling-policy training/evaluation (wf_stfm_rl).
+# Sections params/optim/sampler/noise/loop come from wf_stfm_optim; field is added by wf_stfm_rl.
+# Later milestones add belief / reward / policy / train / eval sections.
+params:
+  names: [RNPKRUNOFF, NMAX, BG_N_SUPPLY]   # refit the same mechanisms the field prior varies
+  exclude: []
+  bounds_file: _config/_stfm_rl_config/bounds/nitro.yaml
+  rel_bounds: 0.5
+  zero_bounds: [0.0, 1.0]
+optim:
+  name: adam            # inner end-of-season refit
+  iters: 10
+  lr: 0.05
+  n_starts: 4
+  grad_clip: 1.0
+  reset_moments: true
+  seed: 0
+sampler:
+  score: decision_disagreement   # within-season timing score for the budget-paced allocator
+  allocator: budget_paced
+  warmup: 7
+  num_particles: 16
+  seed: 0
+noise:
+  name: none            # measurement noise off by default; gaussian + std to enable
+  std: {}
+  seed: 0
+loop:
+  eval_years: [2011, 2025]   # sampling-policy evaluation years; training seasons come from the env's year_range
+  eval_episodes: 3
+  correct_state: false  # samples only update parameters (end-of-season refit)
+  forecast_name: forecasting
+  seed: 0
+field:
+  names: [RNPKRUNOFF, NMAX, BG_N_SUPPLY]
+  bounds_file: _config/_stfm_rl_config/bounds/nitro_field.yaml
+  heldout_crop_dirs:
+    - _config/_crop_config/wheat/nitro_mod
+    - _config/_crop_config/wheat/nitro_mod2
+    - _config/_crop_config/wheat/nitro_mod3
+  crop_file: wheat.yaml
+  ood_expand: 0.25
+  seed: 0

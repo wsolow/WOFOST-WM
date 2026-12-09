@@ -22,7 +22,7 @@ class ParamCfg:
 
 @dataclass
 class OptimCfg:
-    name: str = "cmaes"  # cmaes | bayesopt | random | adam
+    name: str = "cmaes"  # cmaes | bayesopt | random | adam | claude
     iters: int = 20  # optimizer iterations per refit
     popsize: int | None = None  # cmaes/random candidates per iteration (None = 4 + 3 ln d)
     sigma0: float = 0.2  # cmaes initial step size, unit space
@@ -36,19 +36,25 @@ class OptimCfg:
     grad_clip: float = 1.0  # adam per-start gradient norm clip
     reset_moments: bool = True  # adam: reset moment estimates at each refit
     max_models: int = 4096  # cap on batched STFM copies per replay (candidates x trajectories)
+    claude_eval_budget: int = 150  # claude: candidate evaluations the agent may request per refit
+    claude_accept_worse: bool = True  # claude: keep the agent's submission even if its loss is worse
+    claude_gradients: bool = True  # claude: show dL/du per coordinate in the refit brief
     seed: int = 0
 
 
 @dataclass
 class SamplerCfg:
     score: str = "none"  # none | prediction_uncertainty | parameter_information | decision_disagreement | event
-    allocator: str = "random"  # random | fixed | all | threshold | budget_paced | planned
+    allocator: str = "random"  # random | fixed | all | threshold | budget_paced | planned | claude
     budget: int = 10  # samples per season, per env
     tau: float = 0.5  # threshold allocator
     warmup: int = 7  # budget_paced: days of score history before sampling
     min_gap: int = 1  # planned: minimum days between planned samples
     num_particles: int = 16  # particles for scores a-c
     obs_std: float = 0.05  # parameter_information: nominal obs std, normalized units
+    claude_mode: str = "window"  # claude allocator: window (choose days every claude_window days) | rule (python rule per episode)
+    claude_window: int = 7  # claude window mode: days per decision
+    claude_max_rule_errors: int = 20  # claude rule mode: errors in one season before falling back to random
     seed: int = 0
 
 
@@ -57,6 +63,23 @@ class NoiseCfg:
     name: str = "none"  # none | gaussian
     std: dict[str, float] = field(default_factory=dict)  # raw units, per output var
     seed: int = 0
+
+
+@dataclass
+class AgentCfg:
+    """Coding agent (Claude Code) reached through the file bridge, for optim.name=claude / sampler.allocator=claude."""
+
+    backend: str = "interactive"  # interactive (a `claude` session serves the bridge) | headless (`claude -p` per request)
+    bridge_dir: str | None = None  # None = <run out>/claude_bridge
+    timeout_s: float = 3600.0  # max wait for a refit answer
+    sample_timeout_s: float = 900.0  # max wait for a sampling answer
+    poll_s: float = 0.2
+    fallback: str = "cmaes"  # refit without an answer: cmaes | none (keep the current params)
+    claude_cmd: str = "claude"  # headless: executable (may include arguments)
+    model: str | None = None  # headless: --model
+    headless_resume: bool = True  # headless: one Claude session across requests (--session-id / --resume)
+    headless_max_turns: int | None = None  # headless: --max-turns
+    allowed_tools: list[str] = field(default_factory=list)  # headless: extra --allowedTools entries
 
 
 @dataclass
@@ -79,6 +102,7 @@ class StfmConfig:
     sampler: SamplerCfg = field(default_factory=SamplerCfg)
     noise: NoiseCfg = field(default_factory=NoiseCfg)
     loop: LoopCfg = field(default_factory=LoopCfg)
+    agent: AgentCfg = field(default_factory=AgentCfg)
 
 
 def load_config(path: str | None = None, overrides: list[str] | None = None) -> DictConfig:

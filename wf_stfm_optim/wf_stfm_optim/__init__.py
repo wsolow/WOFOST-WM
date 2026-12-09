@@ -1,24 +1,35 @@
-"""STFM parameter optimization with active sampling for WofostGym."""
+"""STFM parameter optimization with active sampling for WofostGym.
 
-from wf_stfm_optim.data import StfmDataset, Trajectories
-from wf_stfm_optim.env import StfmEnv
-from wf_stfm_optim.env.params import ParamSpace
-from wf_stfm_optim.env.stfm_simulator import ParticleStfm, StfmSimulator
-from wf_stfm_optim.optim import build_optimizer
-from wf_stfm_optim.samplers import build_sampler
-from wf_stfm_optim.stfm_pipeline import StfmLoop
-from wf_stfm_optim.util import StfmConfig, load_config
+Public names are imported on first access, so light submodules (the agent bridge CLI in
+``wf_stfm_optim.claude_bridge``) start without loading torch and wf_gym.
+"""
 
-__all__ = [
-    "ParamSpace",
-    "ParticleStfm",
-    "StfmConfig",
-    "StfmDataset",
-    "StfmEnv",
-    "StfmLoop",
-    "StfmSimulator",
-    "Trajectories",
-    "build_optimizer",
-    "build_sampler",
-    "load_config",
-]
+from importlib import import_module
+
+_EXPORTS = {
+    "StfmDataset": "wf_stfm_optim.data",
+    "Trajectories": "wf_stfm_optim.data",
+    "StfmEnv": "wf_stfm_optim.env",
+    "ParamSpace": "wf_stfm_optim.env.params",
+    "ParticleStfm": "wf_stfm_optim.env.stfm_simulator",
+    "StfmSimulator": "wf_stfm_optim.env.stfm_simulator",
+    "build_optimizer": "wf_stfm_optim.optim",
+    "build_sampler": "wf_stfm_optim.samplers",
+    "StfmLoop": "wf_stfm_optim.stfm_pipeline",
+    "StfmConfig": "wf_stfm_optim.util",
+    "load_config": "wf_stfm_optim.util",
+}
+
+__all__ = sorted(_EXPORTS)
+
+
+def __getattr__(name):
+    if name in _EXPORTS:
+        value = getattr(import_module(_EXPORTS[name]), name)
+        globals()[name] = value
+        return value
+    raise AttributeError(f"module 'wf_stfm_optim' has no attribute {name!r}")
+
+
+def __dir__():
+    return sorted(set(globals()) | set(_EXPORTS))

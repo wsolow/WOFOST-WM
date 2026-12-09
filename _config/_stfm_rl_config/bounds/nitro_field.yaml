@@ -1,0 +1,31 @@
+# Field prior for the true soil model (NPK_Soil_TensorBatch MParams), absolute values.
+# FieldCfg.names picks which of these are varied (default: RNPKRUNOFF, NMAX, BG_N_SUPPLY);
+# the others keep the trained domain's values. The box contains the held-out test fields
+# nitro_mod (runoff), nitro_mod2 (NMAX 8) and nitro_mod3 (BG_N_SUPPLY -0.2).
+# `limits` bound out-of-distribution draws (box widened by field.ood_expand).
+RNPKRUNOFF:                       # rain (cm/day) -> runoff fraction; x knots stay [0, 0.01, 0.5, 1, 5]
+  y: [[0.0, 0.0], [0.0, 1.0], [0.0, 1.0], [0.0, 1.0], [0.0, 1.0]]
+  monotone: true
+  limits: [0.0, 1.0]
+NMAX:
+  range: [5.0, 25.0]
+  limits: [1.0, 40.0]
+BG_N_SUPPLY:                      # negative = daily drain
+  range: [-0.3, 0.1]
+  limits: [-1.0, 1.0]
+# Not varied by default; bounds so they can be switched on with field.names.
+RNSOILMAX:
+  range: [1.0, 30.0]
+  limits: [0.5, 50.0]
+RNABSORPTION:
+  range: [0.05, 1.0]
+  limits: [0.01, 1.0]
+NAVAILI:
+  range: [0.0, 10.0]
+  limits: [0.0, 20.0]
+NSOILBASE:
+  range: [0.0, 50.0]
+  limits: [0.0, 100.0]
+NSOILBASE_FR:
+  range: [0.0, 0.1]
+  limits: [0.0, 0.2]

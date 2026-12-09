@@ -42,7 +42,14 @@ def build_allocator(cfg) -> Allocator:
 
 
 def build_sampler(cfg) -> Sampler:
-    """``budget: 0`` gives no samples; ``allocator: all`` with a budget >= season length samples every day."""
+    """``budget: 0`` gives no samples; ``allocator: all`` with a budget >= season length samples every day.
+
+    ``allocator: claude`` asks a coding agent through the file bridge (``samplers/claude``).
+    """
+    if cfg.allocator == "claude":
+        from wf_stfm_optim.samplers.claude import build_claude_sampler
+
+        return build_claude_sampler(build_score(cfg), cfg)
     return Sampler(build_score(cfg), build_allocator(cfg), cfg.budget)
 
 

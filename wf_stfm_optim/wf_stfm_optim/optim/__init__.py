@@ -7,6 +7,15 @@ from wf_stfm_optim.optim.optimizers.random_search import RandomSearch
 OPTIMIZERS = {"cmaes": CMAES, "bayesopt": BayesOpt, "random": RandomSearch, "adam": Adam}
 
 
+def _claude():
+    from wf_stfm_optim.optim.optimizers.claude import ClaudeWSP
+
+    return ClaudeWSP
+
+
+OPTIMIZERS["claude"] = lambda dim, cfg: _claude()(dim, cfg)  # imported on first use
+
+
 def build_optimizer(dim: int, cfg) -> StfmOptimizer:
     try:
         return OPTIMIZERS[cfg.name](dim, cfg)

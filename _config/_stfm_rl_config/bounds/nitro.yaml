@@ -1,0 +1,27 @@
+# STFM refit bounds for wf_stfm_rl (copy of _stfm_optim_config/bounds/nitro.yaml, widened to cover the field prior incl. OOD).
+# Unlisted params: v * (1 -/+ params.rel_bounds). Tables: x0 / dx / y (lo == hi fixes it).
+RNPKRUNOFF:
+  x0: [0.0, 0.0]       # rain axis starts at 0
+  dx: [0.005, 5.0]     # rain increments (cm/day)
+  y: [0.0, 1.0]        # runoff fraction
+RNSOILMAX: [1.0, 30.0]
+RPSOILMAX: [1.0, 30.0]
+RKSOILMAX: [1.0, 30.0]
+RNABSORPTION: [0.05, 1.0]
+RPABSORPTION: [0.05, 1.0]
+RKABSORPTION: [0.05, 1.0]
+BG_N_SUPPLY: [-1.0, 1.0]   # widened from wf_stfm_optim (0, 1) to reach drains (nitro_mod3 = -0.2)
+BG_P_SUPPLY: [0.0, 1.0]
+BG_K_SUPPLY: [0.0, 1.0]
+NAVAILI: [0.0, 10.0]
+PAVAILI: [0.0, 10.0]
+KAVAILI: [0.0, 10.0]
+NMAX: [1.0, 40.0]   # widened from wf_stfm_optim (5, 40) to cover out-of-distribution fields
+PMAX: [5.0, 40.0]
+KMAX: [5.0, 40.0]
+NSOILBASE: [0.0, 50.0]
+PSOILBASE: [0.0, 50.0]
+KSOILBASE: [0.0, 50.0]
+NSOILBASE_FR: [0.0, 0.1]
+PSOILBASE_FR: [0.0, 0.1]
+KSOILBASE_FR: [0.0, 0.1]
