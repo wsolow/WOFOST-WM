@@ -23,3 +23,4 @@ _hpc_experiments/
 _data/
 _stfm_runs/
 _old_experiments/
+*.png
