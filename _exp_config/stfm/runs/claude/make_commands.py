@@ -31,7 +31,7 @@ spec.loader.exec_module(E)
 
 WINDOW = 14  # days per window decision (the package default is 7; 14 halves the agent calls)
 DEVICE = "cuda"
-AGENT = "agent.backend=headless"
+AGENT = "agent.backend=headless"  # agent.headless_lean and agent.on_limit=wait are on by default
 
 
 def optim_commands() -> list[str]:
@@ -48,6 +48,9 @@ def optim_commands() -> list[str]:
                         "--config _config/_stfm_optim_config/claude_random.yaml",
                         f"--device {DEVICE}",
                         AGENT,
+                        # a fresh session per refit, so context doesn't grow across refits (~3x fewer
+                        # tokens); the brief's "Earlier refits" section and the journal carry the history
+                        "agent.headless_resume=false",
                     ]
                 )
             )

@@ -10,7 +10,7 @@ RKSOILMAX: [1.0, 30.0]
 RNABSORPTION: [0.05, 1.0]
 RPABSORPTION: [0.05, 1.0]
 RKABSORPTION: [0.05, 1.0]
-BG_N_SUPPLY: [0.0, 1.0]
+BG_N_SUPPLY: [-1.0, 1.0]   # negative = daily drain (nitro_mod3 = -0.2)
 BG_P_SUPPLY: [0.0, 1.0]
 BG_K_SUPPLY: [0.0, 1.0]
 NAVAILI: [0.0, 10.0]

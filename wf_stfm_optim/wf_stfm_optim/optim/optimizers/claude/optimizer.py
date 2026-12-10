@@ -129,7 +129,15 @@ class ClaudeWSP(TopKParticles, StfmOptimizer):
         self._info = info
         self._journal(loss0, best_f, edits, notes, rationale, info)
         self.history.append(
-            {"refit": self.n_refits, "before": loss0, "after": best_f, "edits": edits, "why": rationale}
+            {
+                "refit": self.n_refits,
+                "before": loss0,
+                "after": best_f,
+                "edits": edits,
+                "why": rationale,
+                "how": self._how(info),
+                "clipped": bool(notes),
+            }
         )
         return best_u, best_f
 
@@ -208,13 +216,15 @@ class ClaudeWSP(TopKParticles, StfmOptimizer):
         ]
         out += ["", "## Parameters (raw units)", "", dx.param_table(self.space, self.theta0, u0, grad), ""]
         if self.history:
-            out += ["## Earlier refits (most recent last)", ""]
-            for h in self.history[-5:]:
-                edits = ", ".join(f"{k}={v:g}" for k, v in h["edits"].items()) or "none"
-                out.append(
-                    f"- refit {h['refit']}: {h['before']:.5g} -> {h['after']:.5g}; edits {edits}; {h['why'][:300]}"
-                )
-            out.append("")
+            out += [
+                "## Earlier refits (all of them, oldest first)",
+                "",
+                "Losses are on the data each refit had; edits are the values submitted. This list is",
+                "the memory of earlier refits: check it before retrying an idea.",
+                "",
+                *self._history_lines(),
+                "",
+            ]
         b = self.bridge.root
         out += [
             "## Commands",
@@ -227,12 +237,33 @@ class ClaudeWSP(TopKParticles, StfmOptimizer):
         ]
         return "\n".join(out) + "\n"
 
+    def _how(self, info) -> str:
+        if info["agent_responded"]:
+            return "agent" if info["agent_accepted"] else "agent, rejected"
+        return "fallback " + self.agent.fallback if info["agent_fallback"] else "no answer"
+
+    HISTORY_WHY_CHARS = 150
+
+    def _history_lines(self) -> list[str]:
+        """One compact line per earlier refit, so a fresh session sees the whole history."""
+        lines = []
+        for h in self.history:
+            if h["how"].startswith("fallback"):
+                what = "params changed by the fallback optimizer, not by you"
+            else:
+                what = "edits " + (", ".join(f"{k}={v:g}" for k, v in h["edits"].items()) or "none")
+                what = what[:200] + (" (some clipped to bounds)" if h["clipped"] else "")
+            why = " ".join(h["why"].split())
+            if len(why) > self.HISTORY_WHY_CHARS:
+                why = why[: self.HISTORY_WHY_CHARS - 3] + "..."
+            lines.append(
+                f"- refit {h['refit']} [{h['how']}]: {h['before']:.4g} -> {h['after']:.4g}; {what}"
+                + (f"; why: {why}" if why else "")
+            )
+        return lines
+
     def _journal(self, before, after, edits, notes, rationale, info) -> None:
-        how = (
-            "agent"
-            if info["agent_responded"]
-            else ("fallback " + self.agent.fallback if info["agent_fallback"] else "")
-        )
+        how = self._how(info)
         edits_s = ", ".join(f"{k}={v:g}" for k, v in edits.items()) or "none"
         self.bridge.journal(
             f"## {time.strftime('%H:%M:%S')} refit {self.n_refits} ({how})\n"

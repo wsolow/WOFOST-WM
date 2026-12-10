@@ -1,6 +1,6 @@
 # Claude as STFM optimizer and sampler
 
-**Status: runs in progress (started 2026-12-09 15:30). This README is updated with results once every run has finished.**
+**Status (2026-12-10): all runs finished, but most Claude calls hit the usage limit and fell back to CMA-ES or random sampling, so the Claude results are not valid yet. See `RESUME_NOTES.md` for details and next steps.**
 
 ## What was built
 
@@ -45,4 +45,4 @@ The exp3 scripts aren't modified; `plots.py` adds the Claude strategies in-proce
 
 ## Findings and caveats
 
-(filled in when the runs finish)
+(pending a rerun; see `RESUME_NOTES.md`)

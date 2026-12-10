@@ -1,6 +1,6 @@
 **/.idea/
 **/.vscode/
-
+*.egg-info/
 **/output/*
 **/outputs/*
 **/_outputs/*

@@ -29,6 +29,10 @@ wf_gym = { path = "wf_gym", editable = true }
 wf_stfm_optim = { path = "wf_stfm_optim", editable = true}
 wf_stfm_rl = { path = "wf_stfm_rl", editable = true }
 
+[tool.hatch.build.targets.wheel]
+# Meta-package: no wm_wofost/ module to ship, only dependencies.
+bypass-selection = true
+
 [project.urls]
 
 

@@ -32,4 +32,5 @@ Notes:
 - With few samples, many parameter sets fit equally well: prefer edits that are
   physically plausible and small, since the next refit will have more data.
 - ACCEPT_NOTE
-- Your rationale is appended to the journal, which you (and the next refits) can reread.
+- Later refits see only the first 150 characters of your rationale (in their "Earlier
+  refits" list). Lead with the mechanism and the edit: "<what is wrong>: <what you changed>".

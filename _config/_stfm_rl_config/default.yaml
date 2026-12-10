@@ -16,7 +16,7 @@ optim:
   reset_moments: true
   seed: 0
 sampler:
-  score: decision_disagreement   # within-season timing score for the budget-paced allocator
+  score: policy_divergence   # within-season timing score (wf_stfm_rl.samplers): JS divergence of the policy's action distributions across particles
   allocator: budget_paced
   warmup: 7
   num_particles: 16

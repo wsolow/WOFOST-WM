@@ -84,6 +84,12 @@ class AgentCfg:
     headless_resume: bool = True  # headless: one Claude session across requests (--session-id / --resume)
     headless_max_turns: int | None = None  # headless: --max-turns
     allowed_tools: list[str] = field(default_factory=list)  # headless: extra --allowedTools entries
+    on_limit: str = "wait"  # headless, usage limit hit: wait (sleep until the reset, retry the request) | fallback
+    limit_wait_s: float = 1800.0  # headless: sleep between retries when the reset time can't be parsed
+    headless_lean: bool = (
+        True  # headless: only the needed built-in tools, no MCP servers, no skills (fewer tokens/call)
+    )
+    effort: str | None = None  # headless: --effort (low | medium | high | xhigh | max)
 
 
 @dataclass

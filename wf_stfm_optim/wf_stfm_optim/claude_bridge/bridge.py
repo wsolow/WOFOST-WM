@@ -24,7 +24,9 @@ from __future__ import annotations
 
 import atexit
 import json
+import datetime as dt
 import os
+import re
 import shlex
 import subprocess
 import time
@@ -90,6 +92,7 @@ class AgentBridge:
         self.n_requests = len(list((self.root / "requests").iterdir()))
         self.session_id = str(uuid.uuid4())  # headless: one Claude session across requests
         self._session_started = False
+        self._resumable = False  # a call in this session has answered, so --resume is safe
         self._status("running", None)
         atexit.register(self._exit)
 
@@ -171,12 +174,22 @@ class AgentBridge:
                 resp_path = rdir / "response.json"
                 if resp_path.exists():
                     response = read_json(resp_path)
+                    self._resumable = self._session_started
                     break
                 if proc is not None and proc.poll() is not None:
                     time.sleep(0.5)  # a response written just before exit
                     if resp_path.exists():
                         continue
-                    print(f"[AGENT][WARN] claude exited ({proc.returncode}) without responding; see {log}", flush=True)
+                    reset = usage_limit_reset(rdir / "claude_output.txt")
+                    if reset is not None and self.cfg.on_limit == "wait":
+                        log.close()
+                        proc, log = self._wait_for_limit(rid, rdir, reset)
+                        t0 = time.time()  # the timeout counts from the retry
+                        continue
+                    print(
+                        f"[AGENT][WARN] claude exited ({proc.returncode}) without responding; see {log.name}",
+                        flush=True,
+                    )
                     break
                 if time.time() - t0 > timeout_s:
                     print(f"[AGENT][WARN] No response to {rid} after {timeout_s:.0f}s; falling back", flush=True)
@@ -227,6 +240,21 @@ class AgentBridge:
         return used
 
     # -- headless backend ---------------------------------------------------------------
+    def _wait_for_limit(self, rid: str, rdir: Path, reset: float):
+        """Usage limit hit: sleep until it resets, then rerun the same request."""
+        if not self._resumable:  # the failed call may not have created the session
+            self.session_id, self._session_started = str(uuid.uuid4()), False
+        wake = reset + 60.0 if reset > time.time() else time.time() + float(self.cfg.limit_wait_s)
+        n = len(list(rdir.glob("claude_output.limit*.txt")))
+        os.replace(rdir / "claude_output.txt", rdir / f"claude_output.limit{n}.txt")
+        stamp = dt.datetime.fromtimestamp(wake).strftime("%Y-%m-%d %H:%M")
+        print(f"[AGENT] Usage limit hit on {rid}; sleeping until {stamp}, then retrying", flush=True)
+        self._status("rate_limited", rid)
+        while time.time() < wake:
+            time.sleep(min(60.0, max(0.0, wake - time.time())))
+        self._status("waiting", rid)
+        return self._spawn_headless(rid, rdir)
+
     def headless_command(self, rid: str) -> list[str]:
         prompt = (PROMPT_DIR / "headless.md").read_text().format(bridge=self.root, request=rid, cli=CLI)
         cmd = shlex.split(self.cfg.claude_cmd) + ["-p", prompt]
@@ -235,6 +263,10 @@ class AgentBridge:
             cmd += ["--model", str(self.cfg.model)]
         if self.cfg.headless_max_turns:
             cmd += ["--max-turns", str(int(self.cfg.headless_max_turns))]
+        if self.cfg.headless_lean:
+            cmd += ["--tools", "Bash,Read,Grep,Glob,Edit", "--strict-mcp-config", "--disable-slash-commands"]
+        if self.cfg.effort:
+            cmd += ["--effort", str(self.cfg.effort)]
         if self.cfg.headless_resume:
             cmd += ["--resume", self.session_id] if self._session_started else ["--session-id", self.session_id]
         return cmd
@@ -253,6 +285,36 @@ class AgentBridge:
             return None, None
         self._session_started = True
         return proc, log
+
+
+_LIMIT_RE = re.compile(r"hit your .{0,40}limit", re.I)
+_RESET_RE = re.compile(r"resets\s+(\d{1,2})(?::(\d{2}))?\s*([ap]m)(?:\s*\(([^)]+)\))?", re.I)
+
+
+def usage_limit_reset(output: Path) -> float | None:
+    """If claude's output says the usage limit was hit, the epoch time it resets (0.0 if unparsed); else None."""
+    try:
+        text = Path(output).read_text(errors="replace")[-4000:]
+    except OSError:
+        return None
+    if not _LIMIT_RE.search(text):
+        return None
+    m = _RESET_RE.search(text)
+    if not m:
+        return 0.0
+    hour, minute, ampm, tz = int(m.group(1)) % 12, int(m.group(2) or 0), m.group(3).lower(), m.group(4)
+    hour += 12 if ampm == "pm" else 0
+    try:
+        from zoneinfo import ZoneInfo
+
+        zone = ZoneInfo(tz) if tz else None
+    except Exception:
+        zone = None
+    now = dt.datetime.now(zone) if zone else dt.datetime.now().astimezone()
+    at = now.replace(hour=hour, minute=minute, second=0, microsecond=0)
+    if at <= now:
+        at += dt.timedelta(days=1)
+    return at.timestamp()
 
 
 def allowed_tools(bridge_root: Path, extra: list[str] | None = None) -> list[str]:

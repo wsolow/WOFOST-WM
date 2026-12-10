@@ -108,7 +108,30 @@ swamped by a lack of data.
 
 ### E4: robustness to observation noise
 
-_(filled in below once E4 finished)_
+Budget 3. Each cell is mean profit over years 1–10 / final NAVAIL RMSE (2-seed mean). The noise-0 column comes from E3.
+
+| Setting | Strategy | std 0 | 0.5 | 1 | 2 | 4 |
+|---|---|---|---|---|---|---|
+| lag0 nitro_mod | random | 5115 / 0.15 | 5064 / 0.10 | 5074 / 0.14 | 4950 / 0.12 | 4954 / 0.19 |
+| | fixed | 4944 / 0.13 | 5001 / 0.13 | 5204 / 0.16 | 5041 / 0.17 | 4843 / 0.21 |
+| | decision disagreement | 4858 / 0.10 | 4880 / 0.15 | 4728 / 0.12 | 4645 / 0.16 | 4681 / 0.16 |
+| lag7 nitro_mod | random | 5072 / 0.11 | 5020 / 0.15 | 4995 / 0.12 | 5146 / 0.14 | 5119 / 0.19 |
+| | fixed | 4935 / 0.11 | 4931 / 0.14 | 5040 / 0.14 | 5123 / 0.15 | 5043 / 0.16 |
+| | decision disagreement | 5007 / 0.09 | 4976 / 0.11 | 4636 / 0.11 | 4977 / 0.14 | 4771 / 0.17 |
+
+* **Profit holds up well under noise.** Random and fixed sampling lose at most ~160 profit even at std 4 kg/ha, which is
+  about the same size as NAVAIL's own season-to-season std. The fitted STFM stays far above the stale floor (lag0:
+  2.2k) at every noise level.
+* **RMSE degrades smoothly**, from ~0.10–0.15 at no noise to ~0.16–0.21 at std 4, yet still only half the stale
+  RMSE (0.33). The refit averages out noise across seasons because the parameters are shared across years.
+* **Decision disagreement is the most noise-sensitive strategy on profit.** At both lags it is the worst arm at
+  std ≥ 1. `exp4b_curves.png` shows two failure modes. At lag0 it learns slowly in season 1 at *every* noise level
+  (year-1 profit about 2.6–3.3k vs about 5.1k for random and fixed), probably because all its samples land in the
+  first days of season 1 (see exp3c). At lag7 with std 1 it has a one-season collapse (year 1, one seed drops to
+  about 1.2k). Noisy observations change which actions the particle ensemble disagrees on, so DD's choice of days
+  is itself perturbed by the noise. Random and fixed sampling are not affected that way.
+* Since noise up to std 4 barely moves profit, a cheap and noisy NAVAIL sensor looks viable for this loop. The
+  policy's decisions appear insensitive to the remaining STFM error.
 
 ## Artifacts and caveats to be aware of
 
