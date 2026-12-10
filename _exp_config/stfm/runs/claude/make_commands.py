@@ -38,15 +38,19 @@ def optim_commands() -> list[str]:
     lines = []
     for lag, domain in E.ALL_COMBOS:
         for policy in E.POLICIES[lag]:
-            lines.append(" ".join([
-                "python3 -m rl.stfm.run_stfm_optim",
-                f"--log_dir {E.HPC}/{lag}/default/stfm/{policy}",
-                f"--crop_dir {E.CROP}/{domain}",
-                f"--out _stfm_runs/claude/random/reduced_vars/{lag}/{domain}/{policy}",
-                "--config _config/_stfm_optim_config/claude_random.yaml",
-                f"--device {DEVICE}",
-                AGENT,
-            ]))
+            lines.append(
+                " ".join(
+                    [
+                        "python3 -m rl.stfm.run_stfm_optim",
+                        f"--log_dir {E.HPC}/{lag}/default/stfm/{policy}",
+                        f"--crop_dir {E.CROP}/{domain}",
+                        f"--out _stfm_runs/claude/random/reduced_vars/{lag}/{domain}/{policy}",
+                        "--config _config/_stfm_optim_config/claude_random.yaml",
+                        f"--device {DEVICE}",
+                        AGENT,
+                    ]
+                )
+            )
     return lines
 
 

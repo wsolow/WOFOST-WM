@@ -168,8 +168,16 @@ def style_axis(ax, metric: str | None = None, xlabel: str | None = None, ylabel:
 
 
 def legend_below(fig, handles, labels, ncol=None) -> None:
-    fig.legend(handles, labels, loc="lower center", ncol=ncol or len(labels), frameon=False, fontsize=9.5,
-               bbox_to_anchor=(0.5, -0.02), handlelength=2.6)
+    fig.legend(
+        handles,
+        labels,
+        loc="lower center",
+        ncol=ncol or len(labels),
+        frameon=False,
+        fontsize=9.5,
+        bbox_to_anchor=(0.5, -0.02),
+        handlelength=2.6,
+    )
 
 
 def save(fig, name: str, out_dir: Path | None = None) -> Path:

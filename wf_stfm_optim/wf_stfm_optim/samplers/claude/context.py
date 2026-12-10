@@ -99,8 +99,8 @@ def window_brief(prompt, sampler, day, records, samples, budget_left, window, cl
     out += [
         "",
         "## Answer",
-        f"`{cli} sample --bridge {bridge} --days 0 3 --rationale \"...\"` (same offsets for every env)",
-        f"or per env: `{cli} sample --bridge {bridge} --days_json '{{\"0\": [1], \"1\": []}}' --rationale \"...\"`",
+        f'`{cli} sample --bridge {bridge} --days 0 3 --rationale "..."` (same offsets for every env)',
+        f'or per env: `{cli} sample --bridge {bridge} --days_json \'{{"0": [1], "1": []}}\' --rationale "..."`',
         f"An empty `--days` takes no samples this window.",
     ]
     return "\n".join(out) + "\n"
@@ -130,5 +130,5 @@ def rule_brief(prompt, feature_doc, sampler, cli, bridge, has_features) -> str:
             f"- Check: `{cli} backtest --bridge {b} --file {b}/rule_s{sampler.episode}.py` "
             "(replays last season's recorded days, revealing true outputs on the days it samples)"
         )
-    out.append(f"- Submit: `{cli} rule --bridge {b} --file {b}/rule_s{sampler.episode}.py --rationale \"...\"`")
+    out.append(f'- Submit: `{cli} rule --bridge {b} --file {b}/rule_s{sampler.episode}.py --rationale "..."`')
     return "\n".join(out) + "\n"

@@ -46,8 +46,14 @@ def _datasets(lag, domain, key, budget):
 
 def figure(budget: int, combos, strategies) -> plt.Figure:
     rows = 1 + len(strategies)
-    fig, axes = plt.subplots(rows, len(combos), figsize=(4.6 * len(combos), 1.25 * rows + 0.8), sharex=True,
-                             squeeze=False, gridspec_kw={"hspace": 0.35})
+    fig, axes = plt.subplots(
+        rows,
+        len(combos),
+        figsize=(4.6 * len(combos), 1.25 * rows + 0.8),
+        sharex=True,
+        squeeze=False,
+        layout="constrained",
+    )
     edges = np.arange(0, DAYS + BIN, BIN)
     centers = edges[:-1] + BIN / 2
     for c, (lag, domain) in enumerate(combos):
@@ -68,24 +74,44 @@ def figure(budget: int, combos, strategies) -> plt.Figure:
                 days = np.concatenate([np.nonzero(d["obs_mask"])[0] for d in data])
                 share = np.histogram(days, bins=edges)[0] / max(len(days), 1)
                 ax.bar(centers, share, width=BIN - 2, color=color, linewidth=0, zorder=3)  # 2-day gap between bins
-                ax.text(0.99, 0.92, f"{len(days)} samples", transform=ax.transAxes, ha="right", va="top",
-                        fontsize=8, color=TEXT_SECONDARY)
+                ax.text(
+                    0.99,
+                    0.92,
+                    f"{len(days)} samples",
+                    transform=ax.transAxes,
+                    ha="right",
+                    va="top",
+                    fontsize=8,
+                    color=TEXT_SECONDARY,
+                )
             else:
-                ax.text(0.5, 0.5, "not run", transform=ax.transAxes, ha="center", va="center", fontsize=9,
-                        color=TEXT_SECONDARY)
+                ax.text(
+                    0.5,
+                    0.5,
+                    "not run",
+                    transform=ax.transAxes,
+                    ha="center",
+                    va="center",
+                    fontsize=9,
+                    color=TEXT_SECONDARY,
+                )
             style_axis(ax, xlabel="Day of season" if r == rows - 1 else None)
             if c == 0:
-                ax.set_ylabel(label.replace(", ", ",\n").replace(" uncertainty", "\nuncertainty")
-                              .replace(" information", "\ninformation").replace(" disagreement", "\ndisagreement")
-                              .replace(" interval", "\ninterval"), fontsize=8.5, color=TEXT)
+                ax.set_ylabel(
+                    label.replace(", ", ",\n")
+                    .replace(" uncertainty", "\nuncertainty")
+                    .replace(" information", "\ninformation")
+                    .replace(" disagreement", "\ndisagreement")
+                    .replace(" interval", "\ninterval"),
+                    fontsize=8.5,
+                    color=TEXT,
+                )
     for r in range(1, rows):  # common y-scale per row so strategies compare across domains
         top = max(ax.get_ylim()[1] for ax in axes[r])
         for ax in axes[r]:
             ax.set_ylim(0, top)
     axes[-1, 0].set_xlim(0, DAYS)
-    fig.tight_layout(rect=(0, 0, 1, 0.97))
-    fig.suptitle(f"Where samples land ({budget} sample{'s' if budget > 1 else ''}/season)", fontsize=12,
-                 color=TEXT, y=0.995)
+    fig.suptitle(f"Where samples land ({budget} sample{'s' if budget > 1 else ''}/season)", fontsize=12, color=TEXT)
     return fig
 
 

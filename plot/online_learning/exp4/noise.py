@@ -47,8 +47,9 @@ def _runs(lag, domain, key, budget, noise):
 
 
 def noise_figure(combos, arms, budget, levels) -> plt.Figure:
-    fig, axes = plt.subplots(len(METRICS), len(combos), figsize=(4.4 * len(combos), 2.7 * len(METRICS)),
-                             sharex=True, squeeze=False)
+    fig, axes = plt.subplots(
+        len(METRICS), len(combos), figsize=(4.4 * len(combos), 2.7 * len(METRICS)), sharex=True, squeeze=False
+    )
     for c, (lag, domain) in enumerate(combos):
         floor = load_arm(["exp2"], lag, domain, arm_name("none", "random", 0))
         for r, metric in enumerate(METRICS):
@@ -81,8 +82,14 @@ def noise_figure(combos, arms, budget, levels) -> plt.Figure:
 
 
 def curves_figure(combos, arms, budget, levels, metric="profit") -> plt.Figure:
-    fig, axes = plt.subplots(len(combos), len(levels), figsize=(2.7 * len(levels), 2.7 * len(combos)),
-                             sharex=True, sharey="row", squeeze=False)
+    fig, axes = plt.subplots(
+        len(combos),
+        len(levels),
+        figsize=(2.7 * len(levels), 2.7 * len(combos)),
+        sharex=True,
+        sharey="row",
+        squeeze=False,
+    )
     for r, (lag, domain) in enumerate(combos):
         oracle = oracle_profit(lag, domain) if metric == "profit" else None
         for c, n in enumerate(levels):
@@ -100,8 +107,16 @@ def curves_figure(combos, arms, budget, levels, metric="profit") -> plt.Figure:
             style_axis(ax, metric, "Years of data" if r == len(combos) - 1 else None, ylabel=c == 0)
             if r == 0:
                 ax.set_title(f"noise std {n:g}", fontsize=10.5, color=TEXT)
-        axes[r, -1].text(1.04, 0.5, COMBOS[(lag, domain)], transform=axes[r, -1].transAxes, rotation=-90,
-                         va="center", fontsize=10, color=TEXT)
+        axes[r, -1].text(
+            1.04,
+            0.5,
+            COMBOS[(lag, domain)],
+            transform=axes[r, -1].transAxes,
+            rotation=-90,
+            va="center",
+            fontsize=10,
+            color=TEXT,
+        )
     handles = [Line2D([], [], color=STRATEGIES[k][1], ls=STRATEGIES[k][2], lw=2) for k in arms]
     labels = [STRATEGIES[k][0] for k in arms]
     if metric == "profit":

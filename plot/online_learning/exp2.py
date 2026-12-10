@@ -72,14 +72,25 @@ def curves_figure(metric: str, combos) -> plt.Figure:
             if r == 0:
                 ax.set_title(title, fontsize=11, color=TEXT)
             if c == 1:
-                ax.text(1.02, 0.5, COMBOS[(lag, domain)], transform=ax.transAxes, rotation=-90, va="center",
-                        fontsize=10, color=TEXT)
+                ax.text(
+                    1.02,
+                    0.5,
+                    COMBOS[(lag, domain)],
+                    transform=ax.transAxes,
+                    rotation=-90,
+                    va="center",
+                    fontsize=10,
+                    color=TEXT,
+                )
         lims = [axes[r, c].get_ylim() for c in range(2)]
         for c in range(2):
             axes[r, c].set_ylim(min(lo for lo, _ in lims), max(hi for _, hi in lims))
     handles = [Line2D([], [], color=BUDGET_COLORS[b], marker="o", markersize=3.5, lw=2) for b in BUDGETS]
     labels = [f"{b} samples/season" for b in BUDGETS]
-    handles += [Line2D([], [], color=REF, ls=(0, (5, 3)), lw=1.6), Line2D([], [], color="#1f1f1f", ls=(0, (1, 1.5)), lw=1.8)]
+    handles += [
+        Line2D([], [], color=REF, ls=(0, (5, 3)), lw=1.6),
+        Line2D([], [], color="#1f1f1f", ls=(0, (1, 1.5)), lw=1.8),
+    ]
     labels += ["No samples (stale STFM)", "Every day (250)"]
     if metric == "profit":
         handles.append(Line2D([], [], color=ORACLE, ls=(0, (1, 2)), lw=1.6))
@@ -105,7 +116,10 @@ def budget_figure(combos) -> plt.Figure:
                 ax.axhline(o, color=ORACLE, linestyle=(0, (1, 2)), linewidth=1.6, zorder=3)
             for allocator, _ in ALLOCATORS:
                 label, color, ls, marker = STRATEGIES[("none", allocator)]
-                pts = [(b, *summarize(load_arm(EXPS, lag, domain, arm_name("none", allocator, b)), metric)) for b in BUDGETS]
+                pts = [
+                    (b, *summarize(load_arm(EXPS, lag, domain, arm_name("none", allocator, b)), metric))
+                    for b in BUDGETS
+                ]
                 pts = [p for p in pts if p[1] == p[1]]  # drop NaN (arm not run yet)
                 if not pts:
                     continue
@@ -119,10 +133,15 @@ def budget_figure(combos) -> plt.Figure:
             style_axis(ax, metric, "Samples per season" if r == 1 else None, ylabel=c == 0)
             if r == 0:
                 ax.set_title(COMBOS[(lag, domain)], fontsize=11, color=TEXT)
-    handles = [Line2D([], [], color=STRATEGIES[("none", a)][1], marker=STRATEGIES[("none", a)][3], lw=2) for a, _ in ALLOCATORS]
+    handles = [
+        Line2D([], [], color=STRATEGIES[("none", a)][1], marker=STRATEGIES[("none", a)][3], lw=2) for a, _ in ALLOCATORS
+    ]
     labels = [STRATEGIES[("none", a)][0] for a, _ in ALLOCATORS]
-    handles += [Line2D([], [], color=REF, ls=(0, (5, 3)), lw=1.6), Line2D([], [], color="#1f1f1f", ls=(0, (1, 1.5)), lw=1.8),
-                Line2D([], [], color=ORACLE, ls=(0, (1, 2)), lw=1.6)]
+    handles += [
+        Line2D([], [], color=REF, ls=(0, (5, 3)), lw=1.6),
+        Line2D([], [], color="#1f1f1f", ls=(0, (1, 1.5)), lw=1.8),
+        Line2D([], [], color=ORACLE, ls=(0, (1, 2)), lw=1.6),
+    ]
     labels += ["No samples (stale STFM)", "Every day (250)", "True FParams (profit)"]
     fig.tight_layout(rect=(0, 0.07, 1, 1))
     legend_below(fig, handles, labels, ncol=5)

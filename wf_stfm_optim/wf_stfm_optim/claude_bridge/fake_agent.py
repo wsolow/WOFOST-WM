@@ -18,14 +18,14 @@ from wf_stfm_optim.claude_bridge import cli
 from wf_stfm_optim.claude_bridge.bridge import read_json, write_text
 from wf_stfm_optim.claude_bridge.rules import backtest_rule
 
-RULE = '''
+RULE = """
 def decide(f, state):
     if f["budget_left"] <= 0:
         return False
     gap = max(1, f["days_left"] // max(f["budget_left"], 1))
     last = f["last_sample"]["day"] if f["last_sample"] else -10**6
     return f["day"] - last >= gap
-'''
+"""
 
 
 def answer(bridge: Path, rid: str, rng: random.Random, n_cands: int = 4) -> str:

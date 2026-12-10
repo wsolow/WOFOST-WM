@@ -38,8 +38,9 @@ METRICS = ["profit_mean", "profit_final", "rmse_final"]
 
 
 def figure(combos, budgets, strategies, metrics=METRICS) -> plt.Figure:
-    fig, axes = plt.subplots(len(metrics), len(combos), figsize=(4.4 * len(combos), 2.7 * len(metrics)),
-                             sharex=True, squeeze=False)
+    fig, axes = plt.subplots(
+        len(metrics), len(combos), figsize=(4.4 * len(combos), 2.7 * len(metrics)), sharex=True, squeeze=False
+    )
     for c, (lag, domain) in enumerate(combos):
         floor = load_arm(["exp2"], lag, domain, arm_name("none", "random", 0))
         for r, metric in enumerate(metrics):
@@ -61,7 +62,9 @@ def figure(combos, budgets, strategies, metrics=METRICS) -> plt.Figure:
             style_axis(ax, metric, "Samples per season" if r == len(metrics) - 1 else None, ylabel=c == 0)
             if r == 0:
                 ax.set_title(COMBOS[(lag, domain)], fontsize=11, color=TEXT)
-    handles = [Line2D([], [], color=STRATEGIES[k][1], ls=STRATEGIES[k][2], marker=STRATEGIES[k][3], lw=2) for k in strategies]
+    handles = [
+        Line2D([], [], color=STRATEGIES[k][1], ls=STRATEGIES[k][2], marker=STRATEGIES[k][3], lw=2) for k in strategies
+    ]
     labels = [STRATEGIES[k][0] for k in strategies]
     handles += [Line2D([], [], color=REF, ls=(0, (5, 3)), lw=1.4), Line2D([], [], color=ORACLE, ls=(0, (1, 2)), lw=1.4)]
     labels += ["No samples (stale STFM)", "True FParams (profit)"]

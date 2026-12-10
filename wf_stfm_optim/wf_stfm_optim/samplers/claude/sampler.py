@@ -124,8 +124,10 @@ class ClaudeSampler(Sampler):
         for h in self.episodes[-6:]:
             loss = h["refit_loss"]
             before = h.get("refit_loss_before")
-            fit = f"{before:.4g} -> {loss:.4g}" if before is not None and loss is not None else (
-                f"{loss:.4g}" if loss is not None else "n/a"
+            fit = (
+                f"{before:.4g} -> {loss:.4g}"
+                if before is not None and loss is not None
+                else (f"{loss:.4g}" if loss is not None else "n/a")
             )
             out.append(f"  - season {h['season']} {h['years']}: days {h['sample_days']}; refit loss {fit}")
         return out
@@ -187,7 +189,14 @@ class ClaudeSampler(Sampler):
     def _request_window(self, day: DayContext) -> None:
         self.stats["requests"] += 1
         brief = context.window_brief(
-            _PROMPT_WINDOW, self, day, self.records, self.samples, self.budget_left.cpu().numpy(), self.window, CLI,
+            _PROMPT_WINDOW,
+            self,
+            day,
+            self.records,
+            self.samples,
+            self.budget_left.cpu().numpy(),
+            self.window,
+            CLI,
             self.bridge.root,
         )
         resp = self.bridge.request(
@@ -212,7 +221,9 @@ class ClaudeSampler(Sampler):
                     self.planned[e].add(int(day.day) + off)
         chosen = {e: sorted(self.planned[e]) for e in range(E)}
         why = str(resp.get("rationale", ""))[:300]
-        self.bridge.journal(f"- season {self.episode} day {day.day}: sample days {chosen}" + (f"; {why}" if why else ""))
+        self.bridge.journal(
+            f"- season {self.episode} day {day.day}: sample days {chosen}" + (f"; {why}" if why else "")
+        )
 
     def _request_rule(self) -> None:
         self.stats["requests"] += 1
@@ -233,7 +244,9 @@ class ClaudeSampler(Sampler):
                 self.bridge.journal(
                     f"## season {self.episode} rule ({len(source.splitlines())} lines, {time.time() - t0:.0f}s)\n"
                     + (f"- rationale: {why}\n" if why else "")
-                    + "```python\n" + source.rstrip() + "\n```"
+                    + "```python\n"
+                    + source.rstrip()
+                    + "\n```"
                 )
                 (self.bridge.root / f"rule_used_s{self.episode}.py").write_text(source)
                 return

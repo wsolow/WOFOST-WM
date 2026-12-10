@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 [project]
 name = "wm_wofost"
 version = "1.0.0"
-dependencies = ["discrete_rsl_rl", "wf_gym", "wf_stfm_optim"]
+dependencies = ["discrete_rsl_rl", "wf_gym", "wf_stfm_optim", "wf_stfm_rl"]
 requires-python = ">=3.10"
 authors = [
   {name = "Will Solow", email = "soloww@oregonstate.edu"},
@@ -27,6 +27,7 @@ discrete_rsl_rl = { path = "discrete_rsl_rl", editable = true }
 wf_engine = { path = "wf_engine", editable = true }
 wf_gym = { path = "wf_gym", editable = true }
 wf_stfm_optim = { path = "wf_stfm_optim", editable = true}
+wf_stfm_rl = { path = "wf_stfm_rl", editable = true }
 
 [project.urls]
 

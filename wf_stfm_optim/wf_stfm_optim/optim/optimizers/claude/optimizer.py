@@ -128,7 +128,9 @@ class ClaudeWSP(TopKParticles, StfmOptimizer):
         info["agent_edits"] = len(edits)
         self._info = info
         self._journal(loss0, best_f, edits, notes, rationale, info)
-        self.history.append({"refit": self.n_refits, "before": loss0, "after": best_f, "edits": edits, "why": rationale})
+        self.history.append(
+            {"refit": self.n_refits, "before": loss0, "after": best_f, "edits": edits, "why": rationale}
+        )
         return best_u, best_f
 
     def _eval(self, objective, u0, loss0, spec: dict) -> dict:
@@ -199,15 +201,19 @@ class ClaudeWSP(TopKParticles, StfmOptimizer):
         per_season = cur["per_season"][0]
         n_obs = data["mask"].sum(0).cpu().numpy()
         worst = [i for i in np.argsort(-np.nan_to_num(per_season, nan=np.inf)) if n_obs[i] > 0][:8]
-        out += ["", "Worst seasons (loss, samples): " + ", ".join(
-            f"{years[i] if i < len(years) else i} ({per_season[i]:.4g}, {int(n_obs[i])})" for i in worst
-        )]
+        out += [
+            "",
+            "Worst seasons (loss, samples): "
+            + ", ".join(f"{years[i] if i < len(years) else i} ({per_season[i]:.4g}, {int(n_obs[i])})" for i in worst),
+        ]
         out += ["", "## Parameters (raw units)", "", dx.param_table(self.space, self.theta0, u0, grad), ""]
         if self.history:
             out += ["## Earlier refits (most recent last)", ""]
             for h in self.history[-5:]:
                 edits = ", ".join(f"{k}={v:g}" for k, v in h["edits"].items()) or "none"
-                out.append(f"- refit {h['refit']}: {h['before']:.5g} -> {h['after']:.5g}; edits {edits}; {h['why'][:300]}")
+                out.append(
+                    f"- refit {h['refit']}: {h['before']:.5g} -> {h['after']:.5g}; edits {edits}; {h['why'][:300]}"
+                )
             out.append("")
         b = self.bridge.root
         out += [
@@ -216,19 +222,22 @@ class ClaudeWSP(TopKParticles, StfmOptimizer):
             f"  or several candidates: `{CLI} eval --bridge {b} --file cands.json` "
             "(JSON list of {label: value} dicts; write the file inside the bridge directory)",
             f"- Eval budget: {int(self.cfg.claude_eval_budget)} candidates for this refit",
-            f"- Answer: `{CLI} submit --bridge {b} --set LABEL=VALUE ... --rationale \"...\"` "
+            f'- Answer: `{CLI} submit --bridge {b} --set LABEL=VALUE ... --rationale "..."` '
             "(no --set keeps the current parameters)",
         ]
         return "\n".join(out) + "\n"
 
     def _journal(self, before, after, edits, notes, rationale, info) -> None:
         how = (
-            "agent" if info["agent_responded"] else ("fallback " + self.agent.fallback if info["agent_fallback"] else "")
+            "agent"
+            if info["agent_responded"]
+            else ("fallback " + self.agent.fallback if info["agent_fallback"] else "")
         )
         edits_s = ", ".join(f"{k}={v:g}" for k, v in edits.items()) or "none"
         self.bridge.journal(
             f"## {time.strftime('%H:%M:%S')} refit {self.n_refits} ({how})\n"
             f"- loss {before:.5g} -> {after:.5g}; accepted {bool(info['agent_accepted'])}; "
-            f"evals {info['agent_evals']}\n- edits: {edits_s}" + (f" ({'; '.join(notes)})" if notes else "")
+            f"evals {info['agent_evals']}\n- edits: {edits_s}"
+            + (f" ({'; '.join(notes)})" if notes else "")
             + (f"\n- rationale: {rationale}" if rationale else "")
         )

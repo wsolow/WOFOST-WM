@@ -243,7 +243,9 @@ class AgentBridge:
         cmd = self.headless_command(rid)
         log = open(rdir / "claude_output.txt", "w")
         try:
-            proc = subprocess.Popen(cmd, stdout=log, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, cwd=os.getcwd())
+            proc = subprocess.Popen(
+                cmd, stdout=log, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, cwd=os.getcwd()
+            )
         except OSError as exc:
             log.write(f"Could not start {cmd[0]}: {exc}\n")
             log.close()

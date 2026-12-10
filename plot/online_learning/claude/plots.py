@@ -81,8 +81,9 @@ def optimizer_runs(name: str, lag: str, domain: str, partial: bool) -> list[dict
 
 def optimizer_figure(partial: bool) -> plt.Figure:
     combos = list(COMBOS)
-    fig, axes = plt.subplots(len(OPT_METRICS), len(combos), figsize=(4.2 * len(combos), 2.7 * len(OPT_METRICS)),
-                             sharex=True, squeeze=False)
+    fig, axes = plt.subplots(
+        len(OPT_METRICS), len(combos), figsize=(4.2 * len(combos), 2.7 * len(OPT_METRICS)), sharex=True, squeeze=False
+    )
     counts = {}
     for c, (lag, domain) in enumerate(combos):
         for name, (label, color) in OPTIMIZERS.items():
@@ -96,8 +97,15 @@ def optimizer_figure(partial: bool) -> plt.Figure:
                 xs, mean, lo, hi = cv
                 ax = axes[r, c]
                 ax.fill_between(xs, lo, hi, color=color, alpha=0.10, linewidth=0, zorder=2)
-                ax.plot(xs, mean, color=color, linewidth=2.2 if name == "claude" else 1.6, marker="o", markersize=3,
-                        zorder=5 if name == "claude" else 4)
+                ax.plot(
+                    xs,
+                    mean,
+                    color=color,
+                    linewidth=2.2 if name == "claude" else 1.6,
+                    marker="o",
+                    markersize=3,
+                    zorder=5 if name == "claude" else 4,
+                )
         if (o := oracle_profit(lag, domain)) is not None:
             axes[0, c].axhline(o, color=ORACLE, linestyle=(0, (1, 2)), linewidth=1.4, zorder=3)
         for r, metric in enumerate(OPT_METRICS):

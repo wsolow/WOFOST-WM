@@ -45,7 +45,9 @@ class Stack:
     checkpoint: str | None
 
 
-def load_frozen_policy(env, env_cfg, log_dir: Path, checkpoint: str | None, device: str, rl: bool = True, sp: str = "reactive_nitrogen"):
+def load_frozen_policy(
+    env, env_cfg, log_dir: Path, checkpoint: str | None, device: str, rl: bool = True, sp: str = "reactive_nitrogen"
+):
     if not rl:
         return create_policy(sp, env, env_cfg), None
     checkpoint = checkpoint or best_checkpoint(str(log_dir))[0]
@@ -102,6 +104,19 @@ def build_stack(
     prior = FieldPrior.from_file(cfg.field.bounds_file, soil_base(mparams, soil_keys), list(cfg.field.names))
     heldout = load_named_fields(list(cfg.field.heldout_crop_dirs), soil_keys, cfg.field.crop_file)
     return Stack(
-        env, env_cfg, policy, stfm, fcfg, base_params, space, sim, stfm_env, crop_vars, weather_vars,
-        soil_keys, prior, heldout, checkpoint,
+        env,
+        env_cfg,
+        policy,
+        stfm,
+        fcfg,
+        base_params,
+        space,
+        sim,
+        stfm_env,
+        crop_vars,
+        weather_vars,
+        soil_keys,
+        prior,
+        heldout,
+        checkpoint,
     )

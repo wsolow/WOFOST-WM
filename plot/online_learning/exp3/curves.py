@@ -38,8 +38,14 @@ BUDGETS = [1, 2, 3, 5, 7, 10]
 
 
 def figure(metric: str, combos, budgets, strategies) -> plt.Figure:
-    fig, axes = plt.subplots(len(combos), len(budgets), figsize=(2.55 * len(budgets), 2.7 * len(combos)),
-                             sharex=True, sharey="row", squeeze=False)
+    fig, axes = plt.subplots(
+        len(combos),
+        len(budgets),
+        figsize=(2.55 * len(budgets), 2.7 * len(combos)),
+        sharex=True,
+        sharey="row",
+        squeeze=False,
+    )
     for r, (lag, domain) in enumerate(combos):
         floor = curve(load_arm(["exp2"], lag, domain, arm_name("none", "random", 0)), metric)
         oracle = oracle_profit(lag, domain) if metric == "profit" else None
@@ -60,8 +66,16 @@ def figure(metric: str, combos, budgets, strategies) -> plt.Figure:
             style_axis(ax, metric, "Years of data" if r == len(combos) - 1 else None, ylabel=c == 0)
             if r == 0:
                 ax.set_title(f"{b} sample{'s' if b > 1 else ''}/season", fontsize=10.5, color=TEXT)
-        axes[r, -1].text(1.04, 0.5, COMBOS[(lag, domain)], transform=axes[r, -1].transAxes, rotation=-90,
-                         va="center", fontsize=10, color=TEXT)
+        axes[r, -1].text(
+            1.04,
+            0.5,
+            COMBOS[(lag, domain)],
+            transform=axes[r, -1].transAxes,
+            rotation=-90,
+            va="center",
+            fontsize=10,
+            color=TEXT,
+        )
     handles = [Line2D([], [], color=STRATEGIES[k][1], ls=STRATEGIES[k][2], lw=2) for k in strategies]
     labels = [STRATEGIES[k][0] for k in strategies]
     handles.append(Line2D([], [], color=REF, ls=(0, (5, 3)), lw=1.4))

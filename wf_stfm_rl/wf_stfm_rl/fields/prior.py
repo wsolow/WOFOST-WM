@@ -207,7 +207,9 @@ class FieldPrior:
         lo, hi = self._box(0.0)
         return (self.coords_of(fields) - lo) / np.where(hi > lo, hi - lo, 1.0)
 
-    def sample(self, n: int, rng: np.random.Generator, ood: bool = False, expand: float = 0.25, prefix: str = "field") -> FieldBatch:
+    def sample(
+        self, n: int, rng: np.random.Generator, ood: bool = False, expand: float = 0.25, prefix: str = "field"
+    ) -> FieldBatch:
         X = self.sample_coords(n, rng, ood, expand)
         tag = f"{prefix}_ood" if ood else prefix
         return self.fields_from_coords(X, [f"{tag}_{i}" for i in range(n)])
@@ -227,7 +229,9 @@ def soil_base(mparams: dict, soil_keys: Sequence[str]) -> dict:
     return {k: mparams[k] for k in soil_keys}
 
 
-def load_named_fields(crop_dirs: Sequence[str | Path], soil_keys: Sequence[str], crop_file: str = "wheat.yaml") -> FieldBatch:
+def load_named_fields(
+    crop_dirs: Sequence[str | Path], soil_keys: Sequence[str], crop_file: str = "wheat.yaml"
+) -> FieldBatch:
     """Fields from crop config dirs (``<dir>/<crop_file>`` MParams), labelled by dir name."""
     dicts, labels = [], []
     for d in crop_dirs:

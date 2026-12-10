@@ -32,7 +32,12 @@ POLICIES = {
     "idaho_lag0": ["20261126_172824", "20261128_044623"],
     "idaho_lag7": ["20261127_052757", "20261129_024025"],
 }
-ALL_COMBOS = [("idaho_lag0", "nitro_mod"), ("idaho_lag0", "nitro_mod2"), ("idaho_lag7", "nitro_mod"), ("idaho_lag7", "nitro_mod2")]
+ALL_COMBOS = [
+    ("idaho_lag0", "nitro_mod"),
+    ("idaho_lag0", "nitro_mod2"),
+    ("idaho_lag7", "nitro_mod"),
+    ("idaho_lag7", "nitro_mod2"),
+]
 # E3/E4: lag7/nitro_mod2 is excluded because refitting lowers profit there (the true FParams are
 # worse for that policy than its stale ones), and lag0/nitro_mod2 behaves like lag0/nitro_mod.
 ACTIVE_COMBOS = [("idaho_lag0", "nitro_mod"), ("idaho_lag7", "nitro_mod")]
@@ -51,7 +56,9 @@ E3_ACTIVE = [
 # E4: Gaussian NAVAIL noise (kg/ha; NAVAIL range is 0-20). Filled in from E3 results.
 E4_NOISE = [0.5, 1.0, 2.0, 4.0]
 E4_BUDGET = 3
-E4_ARMS = [("none", "random"), ("none", "fixed"), ("parameter_information", "budget_paced")]
+# Chosen from E3: budget 3 separates strategies while staying in the low-sample regime;
+# decision_disagreement is the best causal active score there (both lags).
+E4_ARMS = [("none", "random"), ("none", "fixed"), ("decision_disagreement", "budget_paced")]
 
 
 def arm_name(score: str, allocator: str, budget: int, noise: float | None = None) -> str:
@@ -59,7 +66,9 @@ def arm_name(score: str, allocator: str, budget: int, noise: float | None = None
     return name if noise is None else f"{name}_noise{noise:g}"
 
 
-def command(exp: str, lag: str, domain: str, score: str, allocator: str, budget: int, noise: float | None = None) -> list[str]:
+def command(
+    exp: str, lag: str, domain: str, score: str, allocator: str, budget: int, noise: float | None = None
+) -> list[str]:
     lines = []
     for seed, policy in enumerate(POLICIES[lag]):
         out = f"{OUT}/{exp}/{lag}/{domain}/{arm_name(score, allocator, budget, noise)}/{policy}"

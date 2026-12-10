@@ -25,7 +25,9 @@ DEFAULT_HELDOUT = [
 class FieldCfg:
     """The distribution of fields (true soil parameters) the sampling policy trains on."""
 
-    names: list[str] = field(default_factory=lambda: list(DEFAULT_FIELD_NAMES))  # varied params; others keep base values
+    names: list[str] = field(
+        default_factory=lambda: list(DEFAULT_FIELD_NAMES)
+    )  # varied params; others keep base values
     bounds_file: str = "_config/_stfm_rl_config/bounds/nitro_field.yaml"  # prior box per varied param
     heldout_crop_dirs: list[str] = field(default_factory=lambda: list(DEFAULT_HELDOUT))  # named test fields
     crop_file: str = "wheat.yaml"  # file in each crop dir holding the true model's MParams

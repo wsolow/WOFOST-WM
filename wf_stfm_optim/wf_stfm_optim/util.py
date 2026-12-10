@@ -52,7 +52,9 @@ class SamplerCfg:
     min_gap: int = 1  # planned: minimum days between planned samples
     num_particles: int = 16  # particles for scores a-c
     obs_std: float = 0.05  # parameter_information: nominal obs std, normalized units
-    claude_mode: str = "window"  # claude allocator: window (choose days every claude_window days) | rule (python rule per episode)
+    claude_mode: str = (
+        "window"  # claude allocator: window (choose days every claude_window days) | rule (python rule per episode)
+    )
     claude_window: int = 7  # claude window mode: days per decision
     claude_max_rule_errors: int = 20  # claude rule mode: errors in one season before falling back to random
     seed: int = 0
@@ -69,7 +71,9 @@ class NoiseCfg:
 class AgentCfg:
     """Coding agent (Claude Code) reached through the file bridge, for optim.name=claude / sampler.allocator=claude."""
 
-    backend: str = "interactive"  # interactive (a `claude` session serves the bridge) | headless (`claude -p` per request)
+    backend: str = (
+        "interactive"  # interactive (a `claude` session serves the bridge) | headless (`claude -p` per request)
+    )
     bridge_dir: str | None = None  # None = <run out>/claude_bridge
     timeout_s: float = 3600.0  # max wait for a refit answer
     sample_timeout_s: float = 900.0  # max wait for a sampling answer
