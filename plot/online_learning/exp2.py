@@ -22,12 +22,14 @@ from matplotlib.lines import Line2D
 
 from plot.online_learning.common import (
     COMBOS,
+    E2_COMBOS,
     ORACLE,
     REF,
     STRATEGIES,
     TEXT,
     arm_name,
-    curve,
+    budget_colors,
+    draw_curve as _draw,
     legend_below,
     load_arm,
     oracle_profit,
@@ -39,19 +41,8 @@ from plot.online_learning.common import (
 EXPS = ["exp2"]
 BUDGETS = [2, 5, 10, 20]
 ALL_DAYS = 250
-BUDGET_COLORS = dict(zip(BUDGETS, ["#9dc8f7", "#519ced", "#2370cd", "#0e3d7e"]))  # one-hue ramp
+BUDGET_COLORS = budget_colors(BUDGETS)  # one-hue ramp
 ALLOCATORS = [("fixed", "Fixed interval"), ("random", "Random")]
-
-
-def _draw(ax, runs, metric, color, ls="-", marker="o", lw=2.0, z=4):
-    c = curve(runs, metric)
-    if c is None:
-        return False
-    xs, mean, lo, hi = c
-    if len(runs) > 1:
-        ax.fill_between(xs, lo, hi, color=color, alpha=0.12, linewidth=0, zorder=z - 2)
-    ax.plot(xs, mean, color=color, linestyle=ls, marker=marker, markersize=3.5, linewidth=lw, zorder=z)
-    return True
 
 
 def curves_figure(metric: str, combos) -> plt.Figure:
@@ -155,7 +146,7 @@ def main():
     from pathlib import Path
 
     out = Path(args.out_dir) if args.out_dir else None
-    combos = list(COMBOS)
+    combos = E2_COMBOS
     save(curves_figure("profit", combos), "exp2_curves_profit.png", out)
     save(curves_figure("forecast_rmse_NAVAIL", combos), "exp2_curves_rmse.png", out)
     save(budget_figure(combos), "exp2_budget.png", out)

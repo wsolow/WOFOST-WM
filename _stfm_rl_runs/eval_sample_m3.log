@@ -1,0 +1,42 @@
+[INFO][WofostEnv] baseline yield found, loading...
+[INFO][WofostEnv] No baseline yield found, computing...
+[INFO][EVAL] 16 fields (3 held out), K=5, years 2011-2025, 18 runs x 1 episodes -> _stfm_rl_runs/eval_sample/m3
+[INFO][EVAL]    never posterior_mean ep 0: samples/season   0.0  profit/season    898.3  final regret   3466.5  param err 0.309  (185s: reset 36 season 29 refit_belief 0 potential 84 rhat 0)
+[INFO][EVAL]    never         oracle ep 0: samples/season   0.0  profit/season   4739.2  final regret     -0.0  param err 0.000  (190s: reset 40 season 29 refit_belief 0 potential 87 rhat 0)
+[INFO][EVAL]   fixed1 posterior_mean ep 0: samples/season   1.0  profit/season   2336.7  final regret   2267.5  param err 0.251  (327s: reset 37 season 91 refit_belief 87 potential 81 rhat 0)
+[INFO][EVAL]   fixed2 posterior_mean ep 0: samples/season   2.0  profit/season   2410.5  final regret   1921.9  param err 0.250  (385s: reset 30 season 109 refit_belief 106 potential 99 rhat 0)
+[INFO][EVAL]   fixed2          refit ep 0: samples/season   2.0  profit/season   2443.9  final regret   1525.0  param err 0.254  (332s: reset 47 season 97 refit_belief 84 potential 73 rhat 0)
+[INFO][EVAL]   fixed2     refit_more ep 0: samples/season   2.0  profit/season   3139.3  final regret    309.9  param err 0.220  (405s: reset 28 season 88 refit_belief 179 potential 77 rhat 0)
+[INFO][EVAL]   fixed5 posterior_mean ep 0: samples/season   5.0  profit/season   2055.9  final regret   2826.4  param err 0.249  (312s: reset 33 season 83 refit_belief 86 potential 81 rhat 0)
+[INFO][EVAL]   fixed5          refit ep 0: samples/season   5.0  profit/season   2810.8  final regret    845.0  param err 0.253  (265s: reset 28 season 63 refit_belief 76 potential 70 rhat 0)
+[INFO][EVAL]   fixed5     refit_more ep 0: samples/season   5.0  profit/season   3292.2  final regret    169.1  param err 0.208  (315s: reset 28 season 54 refit_belief 143 potential 65 rhat 0)
+[INFO][EVAL]  fixed10 posterior_mean ep 0: samples/season  10.0  profit/season   1846.8  final regret   2443.1  param err 0.243  (223s: reset 25 season 42 refit_belief 70 potential 61 rhat 0)
+[INFO][EVAL]  fixed20 posterior_mean ep 0: samples/season  20.0  profit/season   2257.1  final regret   1210.5  param err 0.246  (220s: reset 24 season 42 refit_belief 68 potential 61 rhat 0)
+[INFO][EVAL]  fixed20          refit ep 0: samples/season  20.0  profit/season   2852.6  final regret    823.7  param err 0.234  (229s: reset 24 season 42 refit_belief 78 potential 61 rhat 0)
+[INFO][EVAL]  fixed20     refit_more ep 0: samples/season  20.0  profit/season   3641.6  final regret     27.3  param err 0.158  (283s: reset 24 season 42 refit_belief 131 potential 61 rhat 0)
+[INFO][EVAL]   once10 posterior_mean ep 0: samples/season   2.0  profit/season   1686.8  final regret   3054.4  param err 0.257  (201s: reset 24 season 25 refit_belief 68 potential 61 rhat 0)
+[INFO][EVAL]   once20 posterior_mean ep 0: samples/season   4.0  profit/season   1152.4  final regret   3516.4  param err 0.256  (201s: reset 24 season 24 refit_belief 67 potential 61 rhat 0)
+[INFO][EVAL]   once20          refit ep 0: samples/season   4.0  profit/season   2860.8  final regret    938.6  param err 0.274  (204s: reset 24 season 25 refit_belief 68 potential 63 rhat 0)
+[INFO][EVAL]   once20     refit_more ep 0: samples/season   4.0  profit/season   3156.3  final regret    629.1  param err 0.268  (289s: reset 25 season 25 refit_belief 153 potential 62 rhat 0)
+[INFO][EVAL]  decay20 posterior_mean ep 0: samples/season   7.6  profit/season   1595.1  final regret   2801.0  param err 0.252  (372s: reset 25 season 43 refit_belief 81 potential 112 rhat 0)
+
+  policy      estimator      all profit     all regret heldout profit heldout regret   prior profit   prior regret  samples
+   never posterior_mean           898.3         3466.5          926.8         4200.7          891.7         3297.1      0.0
+   never         oracle          4739.2           -0.0         5020.6           -0.0         4674.2           -0.0      0.0
+  fixed1 posterior_mean          2336.7         2267.5         2512.3         2883.5         2296.2         2125.4      1.0
+  fixed2 posterior_mean          2410.5         1921.9         2466.5         2763.1         2397.6         1727.8      2.0
+  fixed2          refit          2443.9         1525.0         3771.6         -354.4         2137.5         1958.7      2.0
+  fixed2     refit_more          3139.3          309.9         3897.5         -121.2         2964.3          409.4      2.0
+  fixed5 posterior_mean          2055.9         2826.4         1973.6         3706.6         2074.9         2623.3      5.0
+  fixed5          refit          2810.8          845.0         4082.9         -338.8         2517.3         1118.2      5.0
+  fixed5     refit_more          3292.2          169.1         4163.9         -183.3         3091.0          250.4      5.0
+ fixed10 posterior_mean          1846.8         2443.1         1285.3         3345.8         1976.4         2234.8     10.0
+ fixed20 posterior_mean          2257.1         1210.5         1181.6         2074.2         2505.3         1011.2     20.0
+ fixed20          refit          2852.6          823.7         4244.6          802.2         2531.4          828.6     20.0
+ fixed20     refit_more          3641.6           27.3         4268.2          -24.2         3496.9           39.2     20.0
+  once10 posterior_mean          1686.8         3054.4         1362.4         3590.5         1761.6         2930.7      2.0
+  once20 posterior_mean          1152.4         3516.4          598.2         5135.2         1280.3         3142.8      4.0
+  once20          refit          2860.8          938.6         4350.7          474.4         2517.0         1045.7      4.0
+  once20     refit_more          3156.3          629.1         4312.1          706.5         2889.6          611.2      4.0
+ decay20 posterior_mean          1595.1         2801.0         1041.2         4701.4         1722.9         2362.5      7.6
+[INFO][EVAL] wrote _stfm_rl_runs/eval_sample/m3

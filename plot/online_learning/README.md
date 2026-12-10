@@ -158,3 +158,30 @@ Budget 3. Each cell is mean profit over years 1–10 / final NAVAIL RMSE (2-seed
   (untested) is that the policy learned to exploit the stale model's bias.
 * `_stfm_runs/online_learning/exp3_claude/` and `_exp_config/stfm/runs/claude/` belong to the separate
   Claude-bridge experiments, not to E2–E4.
+
+## Additional nitro shifts: exp3_addl and exp4_addl (nitro_mod4/5/6)
+
+The same loop and config on three multi-parameter nitro shifts that are harder for the optimizer than
+nitro_mod/nitro_mod2 (domains 4-6; see `_config/_crop_config/wheat/nitro_mod{4,5,6}`):
+nitro_mod4 = NMAX 12, BG_N_SUPPLY -0.05, moderate runoff; nitro_mod5 = NMAX 14, BG_N_SUPPLY -0.05, runoff only above
+0.2 cm rain but steep; nitro_mod6 = NMAX 14, BG_N_SUPPLY -0.08, RNABSORPTION 0.35, mild runoff.
+
+| | Settings | Commands |
+|---|---|---|
+| **exp3_addl** | budgets 1, 2, 3, 5 × {random, fixed interval, decision disagreement}, plus 0 samples and every day (250), lag0/lag7 × nitro_mod4/5/6 | `exp3_addl.txt` (168) |
+| **exp4_addl** | the same budgets and strategies × noise std 0.5, 1, 2, 4 (noise 0 = exp3_addl) | `exp4_addl.txt` (576) |
+
+Settings live in `make_commands.py` (`ADDL_*`). `ADDL_ARMS` is ordered best first by exp3_addl mean profit
+(years 1-10, averaged over budgets and settings: random 4546, fixed 4517, decision disagreement 4500, within seed
+noise), and `exp4_addl.txt` is arm-major, so the best arm's noise runs finish first.
+Both ran on CPU with `NJOBS=12` (runner logs `_stfm_runs/online_learning/exp{3,4}_addl.log`).
+
+Plot everything with `_exp_config/stfm/plot/addl.sh` (each plotting module takes `--suite addl`; see
+`common.suite`). Figures go to `plot/figures/addl_nitro_mods/exp3/` (exp3a/b/c, as for E3) and
+`plot/figures/addl_nitro_mods/exp4/`:
+
+| File | Shows |
+|---|---|
+| `exp4c_grid_<random,fixed,dd>_profit.png`, `..._rmse.png` | Samples × noise across years, laid out like `exp2_curves_profit.png`: rows = setting, columns = noise std, one line per budget |
+| `exp4a_noise_b<budget>.png` | Mean profit, final profit and final RMSE vs noise std, per strategy |
+| `exp4b_curves_b<budget>.png` | Learning curves per noise level, one line per strategy |

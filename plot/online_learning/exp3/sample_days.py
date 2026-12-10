@@ -2,6 +2,7 @@
 
     python3 -m plot.online_learning.exp3.sample_days               # budget 3
     python3 -m plot.online_learning.exp3.sample_days --budget 10
+    python3 -m plot.online_learning.exp3.sample_days --suite addl --budget 3
 
 Columns: delay/domain. Top row: share of seasons in which the policy applied nitrogen on
 each day (context for when NAVAIL changes), from the random-sampling runs. Then one row
@@ -19,7 +20,6 @@ import matplotlib.pyplot as plt
 import numpy as np
 
 from plot.online_learning.common import (
-    ACTIVE_COMBOS,
     COMBOS,
     STRATEGIES,
     TEXT,
@@ -28,23 +28,23 @@ from plot.online_learning.common import (
     load_arm,
     save,
     style_axis,
+    suite,
 )
 
-EXPS = ["exp3", "exp2"]
 DAYS = 250
 BIN = 10
 
 
-def _datasets(lag, domain, key, budget):
+def _datasets(lag, domain, key, budget, exps):
     out = []
-    for run in load_arm(EXPS, lag, domain, arm_name(*key, budget)):
+    for run in load_arm(list(exps), lag, domain, arm_name(*key, budget)):
         path = run["path"] / "dataset.npz"
         if path.exists():
             out.append(np.load(path, allow_pickle=False))
     return out
 
 
-def figure(budget: int, combos, strategies) -> plt.Figure:
+def figure(budget: int, combos, strategies, exps=("exp3", "exp2")) -> plt.Figure:
     rows = 1 + len(strategies)
     fig, axes = plt.subplots(
         rows,
@@ -58,7 +58,7 @@ def figure(budget: int, combos, strategies) -> plt.Figure:
     centers = edges[:-1] + BIN / 2
     for c, (lag, domain) in enumerate(combos):
         ax = axes[0, c]
-        ctx = _datasets(lag, domain, ("none", "random"), budget)
+        ctx = _datasets(lag, domain, ("none", "random"), budget, exps)
         if ctx:
             n_applied = np.concatenate([d["actions_applied"][:, :, 0] > 0 for d in ctx], axis=1).mean(axis=1)
             ax.bar(np.arange(len(n_applied)), n_applied, width=1.0, color="#5e5e5e", linewidth=0)
@@ -69,7 +69,7 @@ def figure(budget: int, combos, strategies) -> plt.Figure:
         for r, key in enumerate(strategies, start=1):
             ax = axes[r, c]
             label, color, _, _ = STRATEGIES[key]
-            data = _datasets(lag, domain, key, budget)
+            data = _datasets(lag, domain, key, budget, exps)
             if data:
                 days = np.concatenate([np.nonzero(d["obs_mask"])[0] for d in data])
                 share = np.histogram(days, bins=edges)[0] / max(len(days), 1)
@@ -118,13 +118,15 @@ def figure(budget: int, combos, strategies) -> plt.Figure:
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--budget", type=int, default=3)
-    p.add_argument("--out", default=None, help="Output path (default: figures/exp3c_sample_days_b<budget>.png)")
+    p.add_argument("--suite", default="orig", choices=["orig", "addl"], help="Runs to plot (common.suite)")
+    p.add_argument("--out", default=None, help="Output path (default: <suite figures>/exp3c_sample_days_b<budget>.png)")
     args = p.parse_args()
-    fig = figure(args.budget, ACTIVE_COMBOS, list(STRATEGIES))
+    s = suite(args.suite)
+    fig = figure(args.budget, s["combos"], s["strategies"], s["exps"])
     if args.out:
         save(fig, Path(args.out).name, Path(args.out).parent)
     else:
-        save(fig, f"exp3c_sample_days_b{args.budget}.png")
+        save(fig, f"exp3c_sample_days_b{args.budget}.png", s["figures"] / ("exp3" if args.suite == "addl" else ""))
 
 
 if __name__ == "__main__":

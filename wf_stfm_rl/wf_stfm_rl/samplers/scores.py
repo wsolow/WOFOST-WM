@@ -18,9 +18,11 @@ written back, so scoring does not change the policy's behaviour.
 
 from __future__ import annotations
 
+import numpy as np
 import torch
 from tensordict import TensorDict
-from wf_stfm_optim.samplers.scores import DecisionDisagreement
+from wf_stfm_optim.env.stfm_simulator import ParticleStfm
+from wf_stfm_optim.samplers.base import Score, SeasonContext
 
 
 def _actor_module(policy):
@@ -50,18 +52,56 @@ def action_probs(module, obs: torch.Tensor, repeat: int) -> list[torch.Tensor]:
 
 
 def js_divergence(probs: torch.Tensor, w: torch.Tensor) -> torch.Tensor:
-    """probs (P, E, n), w (P,) summing to 1 -> (E,) weighted generalized JS divergence."""
+    """probs (P, E, n), w (P,) or (P, E) summing to 1 over P -> (E,) weighted generalized JS divergence."""
     ent = lambda p: -(p * p.clamp_min(1e-12).log()).sum(-1)
-    mix = (w.view(-1, 1, 1) * probs).sum(0)
-    return (ent(mix) - (w.view(-1, 1) * ent(probs)).sum(0)).clamp_min(0.0)
+    w = w.view(-1, 1) if w.ndim == 1 else w  # (P, 1 | E)
+    mix = (w[..., None] * probs).sum(0)
+    return (ent(mix) - (w * ent(probs)).sum(0)).clamp_min(0.0)
 
 
-class PolicyDivergence(DecisionDisagreement):
-    """Divergence of the policy's action distributions across particle forecasts, (E,)."""
+class PolicyDivergence(Score):
+    """Divergence of the policy's action distributions across particle forecasts, (E,).
 
-    def reset(self, season):
-        super().reset(season)  # particles, forecast block location, action_interval check
+    Particles come from ``SeasonContext.particles``: either one set for every env,
+    (thetas (P, d), weights (P,)), or one set per env (each field has its own population),
+    (thetas (P, E, d), weights (P, E)). Needs ``EnvConfig.action_interval == 1`` (the
+    observation is rebuilt inside the day callback).
+    """
+
+    needs_particles = True
+
+    def reset(self, season: SeasonContext) -> None:
+        super().reset(season)
+        if season.particles is None:
+            raise ValueError("PolicyDivergence needs particles")
+        base = season.base_env
+        if base.action_interval != 1:
+            raise ValueError("PolicyDivergence needs EnvConfig.action_interval == 1")
+        thetas, weights = season.particles
+        E = season.num_envs
+        if np.ndim(thetas) == 3:
+            self.particles = PerEnvParticleStfm(season.simulator, thetas, weights, E)
+            w = torch.as_tensor(np.asarray(weights), dtype=torch.float32, device=base.device)
+        else:
+            self.particles = ParticleStfm(season.simulator, thetas, weights, E)
+            w = self.particles.weights.view(-1, 1).expand(-1, E)
+        self.particles.reset()
+        self.w = w / w.sum(0, keepdim=True)  # (P, E)
         self.module = _actor_module(season.policy)
+        self.fcfg = base.forecast_cfgs[season.forecast_name]
+        # Locate this STFM's block in the observation (blocks follow FConfig order)
+        obs_dim = base.single_observation_space.shape[0]
+        start = obs_dim - base._extra_norm_ranges().shape[0] - len(base._forecast_obs_keys())
+        for name, fcfg in base.forecast_cfgs.items():
+            length = len(fcfg.output_vars) * (fcfg.len if fcfg.obs == "all" else 1)
+            if name == season.forecast_name:
+                self.block = slice(start, start + length)
+                break
+            start += length
+
+    def __call__(self, day) -> torch.Tensor:
+        self.particles.step(day.dates, day.drv, day.inputs, day.applied)
+        return self.compute(day)
 
     def particle_obs(self, day) -> torch.Tensor:
         """(P, E, obs_dim): today's next observation with each particle's forecast block."""
@@ -82,3 +122,17 @@ class PolicyDivergence(DecisionDisagreement):
         branches = action_probs(self.module, obs_p, repeat=P)
         w = self.w.to(obs_p.device)
         return sum(js_divergence(b.reshape(P, E, -1), w) for b in branches)
+
+
+class PerEnvParticleStfm(ParticleStfm):
+    """``ParticleStfm`` with one particle set per env: copy ``p * E + e`` holds ``thetas[p, e]``."""
+
+    def __init__(self, simulator, thetas: np.ndarray, weights: np.ndarray, num_envs: int):
+        thetas = np.asarray(thetas)
+        if thetas.ndim != 3 or thetas.shape[1] != num_envs:
+            raise ValueError(f"Per-env particles need thetas (P, {num_envs}, d), got {thetas.shape}")
+        self.sim = simulator
+        self.thetas = thetas
+        self.weights = torch.as_tensor(np.asarray(weights), dtype=torch.float32, device=simulator.device)
+        self.P, self.E = thetas.shape[0], num_envs
+        self.model = simulator.build(thetas.reshape(self.P * self.E, -1), 1)

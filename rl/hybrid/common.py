@@ -21,6 +21,7 @@ from rl.eval.eval_new_domain import STFM_NAMES
 from rl.eval.eval_util import best_checkpoint
 from rl.util import load_policy, load_runner
 from wf_stfm_rl.fields import FieldBatch, FieldPrior, load_named_fields, soil_base
+from wf_stfm_rl.fit_space import FitSpace
 
 # Default frozen control policy: lag0 nitro-STFM agent
 DEFAULT_LOG_DIR = "_hpc_experiments/reduced_vars/idaho_lag0/default/stfm/20261126_172824"
@@ -34,7 +35,7 @@ class Stack:
     stfm: str  # "nitro"
     fcfg: DictConfig  # FConfig of the policy's STFM
     base_params: dict  # trained (stale) FParams
-    space: ParamSpace  # STFM refit space
+    space: FitSpace  # STFM refit space
     sim: StfmSimulator
     stfm_env: StfmEnv
     crop_vars: list[str]
@@ -85,13 +86,14 @@ def build_stack(
     bounds = cfg.params.bounds_file
     if not bounds or not Path(bounds).is_file():
         raise SystemExit(f"params.bounds_file {bounds} does not exist")
-    space = ParamSpace(
+    space = FitSpace(
         base_params,
         names=list(cfg.params.names) if cfg.params.names is not None else None,
         exclude=list(cfg.params.exclude),
         bounds=bounds,
         rel=cfg.params.rel_bounds,
         zero_bounds=list(cfg.params.zero_bounds),
+        y_only=list(cfg.params.get("y_only") or []),
     )
     sim = StfmSimulator(fcfg.model, fcfg.input_vars, fcfg.output_vars, base_params, space, device)
     crop_vars = list(env_cfg.WConfig.crop_output) + ["WSO"]
@@ -119,4 +121,15 @@ def build_stack(
         prior,
         heldout,
         checkpoint,
+    )
+
+
+def build_extra_stfm_env(
+    stack: Stack, log_dir: str, num_envs: int, device: str = "cuda", max_steps: int = 1000
+) -> StfmEnv:
+    """Another batched env with the same configs (e.g. the R-hat env), sharing the stack's
+    fit space and simulator. The control policy is shared too (it is batch-size agnostic)."""
+    env, _ = load_env(str(log_dir), num_envs, OmegaConf.create({"EnvConfig": {"device": device}}))
+    return StfmEnv(
+        env, stack.space, stack.sim, stack.crop_vars, stack.weather_vars, stack.stfm_env.forecast_name, max_steps
     )

@@ -32,8 +32,15 @@ COMBOS = {
     ("idaho_lag0", "nitro_mod2"): "Delay 0, Domain 2",
     ("idaho_lag7", "nitro_mod"): "Delay 7, Domain 1",
     ("idaho_lag7", "nitro_mod2"): "Delay 7, Domain 2",
+    ("idaho_lag0", "nitro_mod4"): "Delay 0, Domain 4",
+    ("idaho_lag0", "nitro_mod5"): "Delay 0, Domain 5",
+    ("idaho_lag0", "nitro_mod6"): "Delay 0, Domain 6",
+    ("idaho_lag7", "nitro_mod4"): "Delay 7, Domain 4",
+    ("idaho_lag7", "nitro_mod5"): "Delay 7, Domain 5",
+    ("idaho_lag7", "nitro_mod6"): "Delay 7, Domain 6",
 }
 ACTIVE_COMBOS = [("idaho_lag0", "nitro_mod"), ("idaho_lag7", "nitro_mod")]
+E2_COMBOS = [(lag, domain) for lag in ("idaho_lag0", "idaho_lag7") for domain in ("nitro_mod", "nitro_mod2")]
 
 # eval_new_domain summaries: the /stfm group's "both" evaluation is the policy with the true FParams
 _DOMAIN_EVAL = {
@@ -41,6 +48,11 @@ _DOMAIN_EVAL = {
     ("idaho_lag0", "nitro_mod2"): "idaho_lag0/default/nitro_mod2_domain_eval.json",
     ("idaho_lag7", "nitro_mod"): "idaho_lag7/default/nitro_mod_domain_eval.json",
     ("idaho_lag7", "nitro_mod2"): "idaho_lag7/default/nitro_mod2_domain_eval.json",
+    **{
+        (lag, f"nitro_mod{n}"): f"{lag}/default/nitro_mod{n}_domain_eval.json"
+        for lag in ("idaho_lag0", "idaho_lag7")
+        for n in (4, 5, 6)
+    },
 }
 
 METRIC_LABELS = {
@@ -62,6 +74,14 @@ STRATEGIES = {
     ("decision_disagreement", "budget_paced"): ("Decision disagreement", "#ee7fac", "-", "^"),
     ("parameter_information", "budget_paced"): ("Parameter information", "#6a4ce2", "-", "P"),
 }
+
+# One-hue ramp (light to dark = more samples per season), assigned to budgets in increasing order.
+BUDGET_RAMP = ["#9dc8f7", "#519ced", "#2370cd", "#0e3d7e"]
+
+
+def budget_colors(budgets) -> dict:
+    return dict(zip(sorted(budgets), BUDGET_RAMP))
+
 
 TEXT = "#1f1f1f"
 TEXT_SECONDARY = "#5e5e5e"
@@ -121,6 +141,18 @@ def curve(runs: list[dict], metric: str):
     xs = np.array(sorted(common))
     vals = np.array([[r["curves"][metric][x] for x in xs] for r in runs])
     return xs, vals.mean(0), vals.min(0), vals.max(0)
+
+
+def draw_curve(ax, runs, metric, color, ls="-", marker="o", lw=2.0, z=4):
+    """Mean line (band = min/max across runs when there are several). False if nothing to draw."""
+    c = curve(runs, metric)
+    if c is None:
+        return False
+    xs, mean, lo, hi = c
+    if len(runs) > 1:
+        ax.fill_between(xs, lo, hi, color=color, alpha=0.12, linewidth=0, zorder=z - 2)
+    ax.plot(xs, mean, color=color, linestyle=ls, marker=marker, markersize=3.5, linewidth=lw, zorder=z)
+    return True
 
 
 def summary(run: dict, name: str) -> float:
@@ -198,3 +230,44 @@ def run_settings():
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
+
+
+FIGURES_ADDL = ROOT / "plot" / "figures" / "addl_nitro_mods"
+
+
+def suite(name: str) -> dict:
+    """Run and figure settings of an experiment suite, so one plotting module serves both.
+
+    orig: E3/E4 on nitro_mod (E2 holds the floor and the shared random/fixed arms).
+    addl: exp3_addl/exp4_addl on the multi-parameter shifts nitro_mod4/5/6.
+    Keys: exps (searched in order for noise-free arms), floor_exps (budget-0 and every-day arms),
+    noise_exps, combos, budgets, strategies, noise (nonzero levels), e4_budget, figures (dir).
+    """
+    s = run_settings()
+    if name == "orig":
+        return {
+            "exps": ["exp3", "exp2"],
+            "floor_exps": ["exp2"],
+            "noise_exps": ["exp4"],
+            "combos": ACTIVE_COMBOS,
+            "budgets": [1, 2, 3, 5, 7, 10],
+            "strategies": list(STRATEGIES),
+            "e4_strategies": [tuple(a) for a in s.E4_ARMS],
+            "noise": list(s.E4_NOISE),
+            "e4_budgets": [s.E4_BUDGET],
+            "figures": FIGURES,
+        }
+    if name == "addl":
+        return {
+            "exps": ["exp3_addl"],
+            "floor_exps": ["exp3_addl"],
+            "noise_exps": ["exp4_addl"],
+            "combos": [tuple(c) for c in s.ADDL_COMBOS],
+            "budgets": list(s.ADDL_BUDGETS),
+            "strategies": [tuple(a) for a in s.ADDL_ARMS],
+            "e4_strategies": [tuple(a) for a in s.ADDL_ARMS],
+            "noise": list(s.ADDL_NOISE),
+            "e4_budgets": list(s.ADDL_BUDGETS),
+            "figures": FIGURES_ADDL,
+        }
+    raise ValueError(f"unknown suite {name!r}")

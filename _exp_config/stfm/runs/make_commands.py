@@ -60,6 +60,17 @@ E4_BUDGET = 3
 # decision_disagreement is the best causal active score there (both lags).
 E4_ARMS = [("none", "random"), ("none", "fixed"), ("decision_disagreement", "budget_paced")]
 
+# Additional multi-parameter nitro shifts (nitro_mod4/5/6, harder for the optimizer than nitro_mod/2).
+# exp3_addl: budget x {random, fixed, decision disagreement}, plus the no-sample floor and every-day sampling.
+# exp4_addl: the same budgets and arms x E4_NOISE; noise 0 comes from exp3_addl.
+ADDL_COMBOS = [(lag, f"nitro_mod{n}") for lag in ("idaho_lag0", "idaho_lag7") for n in (4, 5, 6)]
+ADDL_BUDGETS = [1, 2, 3, 5]
+# Ordered best first by mean profit over years 1-10 in exp3_addl (averaged over budgets 1-5 and the 6
+# settings: random 4546, fixed 4517, decision disagreement 4500; within seed noise), so exp4_addl.txt
+# runs the best arm first. DD is best at lag7 and worst at lag0.
+ADDL_ARMS = [("none", "random"), ("none", "fixed"), ("decision_disagreement", "budget_paced")]
+ADDL_NOISE = E4_NOISE
+
 
 def arm_name(score: str, allocator: str, budget: int, noise: float | None = None) -> str:
     name = f"{score}_{allocator}_b{budget}"
@@ -120,8 +131,30 @@ def exp4() -> list[str]:
     return lines
 
 
+def exp3_addl() -> list[str]:
+    lines = []
+    for lag, domain in ADDL_COMBOS:
+        lines += command("exp3_addl", lag, domain, "none", "random", 0)  # no samples: stale STFM
+        for budget in ADDL_BUDGETS:
+            for score, allocator in ADDL_ARMS:
+                lines += command("exp3_addl", lag, domain, score, allocator, budget)
+        lines += command("exp3_addl", lag, domain, "none", "all", SEASON_DAYS)
+    return lines
+
+
+def exp4_addl() -> list[str]:
+    lines = []
+    for score, allocator in ADDL_ARMS:  # arm-major: the best arm's runs finish first
+        for lag, domain in ADDL_COMBOS:
+            for noise in ADDL_NOISE:
+                for budget in ADDL_BUDGETS:
+                    lines += command("exp4_addl", lag, domain, score, allocator, budget, noise)
+    return lines
+
+
 def main() -> None:
-    for name, build in (("exp2", exp2), ("exp3", exp3), ("exp4", exp4)):
+    builds = (("exp2", exp2), ("exp3", exp3), ("exp4", exp4), ("exp3_addl", exp3_addl), ("exp4_addl", exp4_addl))
+    for name, build in builds:
         lines = build()
         (HERE / f"{name}.txt").write_text("\n".join(lines) + "\n")
         print(f"{name}.txt: {len(lines)} runs")

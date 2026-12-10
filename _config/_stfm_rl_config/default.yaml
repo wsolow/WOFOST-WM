@@ -7,11 +7,12 @@ params:
   bounds_file: _config/_stfm_rl_config/bounds/nitro.yaml
   rel_bounds: 0.5
   zero_bounds: [0.0, 1.0]
+  y_only: [RNPKRUNOFF]   # fit runoff fractions only; the rain axis keeps the trained knots
 optim:
-  name: adam            # inner end-of-season refit
-  iters: 10
+  name: adam            # inner end-of-season refit; theta_hat (belief.estimate=refit)
+  iters: 50             # M3 (_stfm_rl_runs/eval_sample/m3): 50 x 16 cut fixed5 regret 845 -> 169 vs 10 x 4
   lr: 0.05
-  n_starts: 4
+  n_starts: 16
   grad_clip: 1.0
   reset_moments: true
   seed: 0
@@ -31,6 +32,19 @@ loop:
   correct_state: false  # samples only update parameters (end-of-season refit)
   forecast_name: forecasting
   seed: 0
+belief:
+  # Chosen by rl.hybrid.check_coverage (2026-12-10, _stfm_rl_runs/coverage/coverage.json): likelihood
+  # weighting is the only calibrated population (topk and bootstrap are overconfident);
+  # prior_std 0.4 x obs_std 0.5 minimized parameter calibration error on held-out fields.
+  method: likelihood
+  # theta_hat: Adam's refit. M3: the posterior mean has the lowest parameter error but the
+  # highest regret (the mean of a ridge of equally good fits lies off the ridge).
+  estimate: refit
+  num_particles: 16
+  prior_std: 0.4
+  obs_std: 0.5
+  num_candidates: 512
+  adapt_sigmas: [0.2, 0.05, 0.02]
 field:
   names: [RNPKRUNOFF, NMAX, BG_N_SUPPLY]
   bounds_file: _config/_stfm_rl_config/bounds/nitro_field.yaml

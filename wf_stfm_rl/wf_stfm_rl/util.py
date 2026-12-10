@@ -8,10 +8,11 @@ noise / loop / agent) with the sections this package adds. Loaded with OmegaConf
 
 from __future__ import annotations
 
+import dataclasses
 from dataclasses import dataclass, field
 
 from omegaconf import DictConfig, OmegaConf
-from wf_stfm_optim.util import StfmConfig
+from wf_stfm_optim.util import ParamCfg, StfmConfig
 
 DEFAULT_FIELD_NAMES = ["RNPKRUNOFF", "NMAX", "BG_N_SUPPLY"]
 DEFAULT_HELDOUT = [
@@ -19,6 +20,13 @@ DEFAULT_HELDOUT = [
     "_config/_crop_config/wheat/nitro_mod2",
     "_config/_crop_config/wheat/nitro_mod3",
 ]
+
+
+@dataclass
+class RlParamCfg(ParamCfg):
+    """wf_stfm_optim's refit-space config plus tables fitted on y only (see ``FitSpace``)."""
+
+    y_only: list[str] = field(default_factory=lambda: ["RNPKRUNOFF"])  # rain axis is never varied by fields
 
 
 @dataclass
@@ -36,8 +44,74 @@ class FieldCfg:
 
 
 @dataclass
+class SeasonCfg:
+    """Meta-episodes: ``num_fields`` fields in parallel, ``K`` seasons each, one budget action per season."""
+
+    num_fields: int = 32  # E: parallel fields (envs of the batched env)
+    K: int = 5  # seasons per field per meta-episode
+    budget_choices: list[int] = field(default_factory=lambda: [0, 1, 2, 3, 5, 7, 10, 15, 20])  # action i -> n_k
+    train_years: list[int] | None = None  # inclusive [lo, hi] for online and potential seasons; None = env year_range
+    ood_frac: float = 0.0  # fraction of training fields drawn out of distribution
+    seed: int = 0
+
+
+@dataclass
+class RewardCfg:
+    """r_k = (-c n_k + gamma Phi_{k+1} - Phi_k) / scale, Phi from the true field (training only)."""
+
+    potential: str = "regret"  # regret (true-regret potential) | param_error | forecast_rmse (cheap proxies)
+    phi_years: int = 3  # regret: seasons per evaluation, years drawn per field per meta-episode
+    proxy_scale: float = 5000.0  # proxies: Phi = -proxy_scale * error, to put it on the profit scale
+    cost: list[float] = field(default_factory=lambda: [0.0, 200.0])  # per-sample cost, uniform per field per episode
+    scale: float = 1000.0  # reward divisor (PPO prefers O(1) rewards)
+
+
+@dataclass
+class FeatureCfg:
+    """Season-level observations of the budget policy."""
+
+    rhat: bool = True  # deployable expected regret over population members (ablation switch)
+    rhat_members: int = 8  # population members simulated as the true field
+    rhat_years: int = 1  # seasons per member
+
+
+@dataclass
+class BeliefCfg:
+    """The population (posterior stand-in) after each refit."""
+
+    method: str = "likelihood"  # topk | likelihood | bootstrap (rl.hybrid.check_coverage compares them)
+    # theta_hat (the STFM the control policy uses, and Phi): refit (Adam's best; default.yaml uses
+    # 50 iters x 16 starts) | posterior_mean of the population (fields without samples keep the
+    # trained params) | oracle (theta*, evaluation upper bound). M3: refit >> posterior_mean.
+    estimate: str = "refit"
+    num_particles: int = 16  # P particles handed to the timing score and R-hat
+    temperature: float | None = None  # topk: weights softmax(-(L - min) / T); None = loss std
+    # likelihood: importance sampling, Gaussian likelihood of the samples with std obs_std
+    obs_std: float = 0.5  # tuned by the coverage check (normalized output units)
+    num_candidates: int = 512  # candidates per field per season
+    local_frac: float = 0.5  # proposal: share of candidates drawn around theta_hat ...
+    local_std: float = 0.1  # ... with this std (unit space)
+    proposal_std: float = 0.5  # ... the rest around the trained params with this std (fixed: priors reweight cheaply)
+    prior_std: float = 0.4  # prior: normal around the trained params, truncated to the unit box (tuned with obs_std)
+    adapt_sigmas: list[float] = field(
+        default_factory=lambda: [0.2, 0.05, 0.02]
+    )  # tempered adaptive rounds (obs std each)
+    adapt_centers: int = 64  # adaptive rounds: resampled centers per field
+    adapt_bandwidth: float = 0.5  # adaptive rounds: kernel std = bandwidth x weighted std per coordinate
+    defensive_frac: float = 0.2  # adaptive rounds: share of candidates from the broad proposal
+    # bootstrap: num_particles refits per field on resampled sample days
+    bootstrap_iters: int = 5  # Adam iterations per replicate, from theta_hat
+
+
+@dataclass
 class StfmRlConfig(StfmConfig):
-    field: FieldCfg = field(default_factory=FieldCfg)
+    # dataclasses.field: the attribute named ``field`` shadows the bare name in this class body
+    params: RlParamCfg = dataclasses.field(default_factory=RlParamCfg)
+    field: FieldCfg = dataclasses.field(default_factory=FieldCfg)
+    season: SeasonCfg = dataclasses.field(default_factory=SeasonCfg)
+    reward: RewardCfg = dataclasses.field(default_factory=RewardCfg)
+    features: FeatureCfg = dataclasses.field(default_factory=FeatureCfg)
+    belief: BeliefCfg = dataclasses.field(default_factory=BeliefCfg)
 
 
 def load_config(path: str | None = None, overrides: list[str] | None = None) -> DictConfig:

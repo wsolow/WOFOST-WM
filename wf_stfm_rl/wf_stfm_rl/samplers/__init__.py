@@ -4,7 +4,8 @@ from wf_stfm_optim.samplers import build_allocator
 from wf_stfm_optim.samplers import build_score as _optim_score
 from wf_stfm_optim.samplers.base import Sampler, Score
 
-from wf_stfm_rl.samplers.scores import PolicyDivergence, action_probs, js_divergence
+from wf_stfm_rl.samplers.budget import BudgetSampler
+from wf_stfm_rl.samplers.scores import PerEnvParticleStfm, PolicyDivergence, action_probs, js_divergence
 
 SCORES = {"policy_divergence": PolicyDivergence}
 
@@ -22,4 +23,20 @@ def build_sampler(cfg) -> Sampler:
     return Sampler(build_score(cfg), build_allocator(cfg), cfg.budget)
 
 
-__all__ = ["PolicyDivergence", "SCORES", "action_probs", "build_sampler", "build_score", "js_divergence"]
+def build_budget_sampler(cfg) -> BudgetSampler:
+    """Score + allocator from ``cfg``; the budget is set per env each season."""
+    return BudgetSampler(build_score(cfg), build_allocator(cfg))
+
+
+__all__ = [
+    "BudgetSampler",
+    "PerEnvParticleStfm",
+    "PolicyDivergence",
+    "build_allocator",
+    "build_budget_sampler",
+    "SCORES",
+    "action_probs",
+    "build_sampler",
+    "build_score",
+    "js_divergence",
+]
