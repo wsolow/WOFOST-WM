@@ -44,10 +44,10 @@ def feature_overrides(run_dir: str | Path) -> list[str]:
     out = []
     for key in FEATURE_KEYS:
         v = OmegaConf.select(cfg, key)
-        out.append(
-            f"{key}={OmegaConf.to_yaml(v).strip() if isinstance(v, (list, dict)) or OmegaConf.is_config(v) else v}"
-        )
-    return [o.replace("\n", "") for o in out]
+        if OmegaConf.is_config(v):
+            v = OmegaConf.to_container(v)
+        out.append(f"{key}=[{','.join(str(x) for x in v)}]" if isinstance(v, list) else f"{key}={v}")
+    return out
 
 
 class LearnedPolicy(BudgetPolicy):
@@ -90,10 +90,15 @@ class LearnedPolicy(BudgetPolicy):
         obs = env.get_observations().to(self.device)
         return m.actor(m.actor_obs_normalizer(m.get_actor_obs(obs)))
 
-    def __call__(self, env):
+    def indices(self, env) -> np.ndarray:
+        """(E,) action indices (argmax, or sampled)."""
         logits = self.logits(env)
         if self.sample:
             idx = torch.multinomial(torch.softmax(logits, -1).cpu(), 1, generator=self.gen)[:, 0]
         else:
             idx = logits.argmax(-1)
-        return env.choices[idx.cpu().numpy()].astype(np.int64)
+        return idx.cpu().numpy()
+
+    def __call__(self, env):
+        """Season level: budgets (E,) from ``env.choices``."""
+        return env.choices[self.indices(env)].astype(np.int64)

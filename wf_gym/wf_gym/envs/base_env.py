@@ -14,6 +14,8 @@ from wf_engine.inputs.nasapower import TensorNASAPowerWeatherDataProvider
 from wf_engine.models.states_rates import VariableKiosk
 from wf_engine.util import get_models
 
+from wf_gym.envs.stfm_inputs import build_input_provider
+
 from wf_gym.envs.util import (
     _BASELINE_CACHE_VERSION,
     _assign_baseline,
@@ -164,6 +166,7 @@ class BaseEnv:
         for forecast_model in self.forecast_models.values():
             forecast_model.reset()
         self.inputdataprovider.reset(self.start_dates, torch.arange(self.num_envs, device=self.device))
+        self._reset_input_providers(torch.ones(self.num_envs, device=self.device, dtype=torch.bool))
         self._drv = self.inputdataprovider(self.curr_doy)
         self._fill_weather_out(torch.ones(self.num_envs, device=self.device, dtype=torch.bool))
         for i in range(self.lag_time):
@@ -210,6 +213,7 @@ class BaseEnv:
         else:
             self.start_dates = self.start_dates.copy()
             self.start_dates[np_inds] = new_dates
+        self._reset_input_providers(inds.to(torch.bool))
         self.curr_doy[inds] = 0.0
         self.curr_ep_step[inds] = 0.0
         self.np_curr_doy[inds.cpu().numpy()] = 0.0
@@ -305,7 +309,8 @@ class BaseEnv:
             self.model.integrate(dates, 1.0)
             if run_forecast:
                 for name, forecast_model in self.forecast_models.items():
-                    forecast_input = self._forecast_input(self.forecast_cfgs[name])
+                    forecast_input = self.stfm_input_providers[name].daily(self, self.forecast_cfgs[name])
+                    self.stfm_inputs[name] = forecast_input
                     forecast_model.calc_rates(dates, self._drv, forecast_input)
                     forecast_model.integrate(dates, forecast_input, 1.0)
                 # After the true and forecasting models have both integrated this day
@@ -409,7 +414,8 @@ class BaseEnv:
             self._restore_state(snapshot)
 
     def _forecast_input(self, fcfg: DictConfig) -> TensorDict:
-        """Build the true-model inputs a forecasting model consumes."""
+        """The true-model inputs a forecasting model consumes. The env itself steps its forecasting
+        models with ``stfm_input_providers[name]`` (true inputs unless FConfig.<name>.inputs says otherwise)."""
         forecast_vars = self.model.get_output(fcfg.input_vars)
         return TensorDict({k: forecast_vars[:, i] for i, k in enumerate(fcfg.input_vars)})
 
@@ -418,7 +424,8 @@ class BaseEnv:
 
         Returns a tensor of shape (fcfg.len, num_envs, len(fcfg.output_vars)).
         """
-        forecast_input = self._forecast_input(fcfg)
+        provider = self.stfm_input_providers[self._input_provider_name(forecast_model)]
+        rollout_state = provider.rollout_start(self, fcfg, self.np_curr_doy - 1)
         curr_state = forecast_model.get_state_rates()
         future_doy = self.curr_doy + 1
         np_curr_doy = self.np_curr_doy + 1
@@ -432,6 +439,7 @@ class BaseEnv:
                 forecast_model.apply_action(no_action, no_action, no_action, no_action)
             drv = self.inputdataprovider(future_doy)
             dates = self.start_dates + np_curr_doy
+            forecast_input = provider.rollout_tensordict(self, fcfg, rollout_state, i, drv)
 
             forecast_model.calc_rates(dates, drv, forecast_input)
             forecast_model.integrate(dates, forecast_input, 1.0)
@@ -681,6 +689,22 @@ class BaseEnv:
                 self.device,
                 num_models=self.num_envs,
             )
+        # What each forecasting model is fed (FConfig.<name>.inputs; absent = true model inputs).
+        self.stfm_input_providers = {
+            name: build_input_provider(fcfg.get("inputs"), list(fcfg.input_vars), self.num_envs, self.device)
+            for name, fcfg in self.forecast_cfgs.items()
+        }
+        self.stfm_inputs = {}  # name -> TensorDict the model was stepped with on the last simulated day
+
+    def _reset_input_providers(self, inds: torch.Tensor) -> None:
+        for provider in self.stfm_input_providers.values():
+            provider.reset(self, inds)
+
+    def _input_provider_name(self, forecast_model) -> str:
+        for name, model in self.forecast_models.items():
+            if model is forecast_model:
+                return name
+        raise KeyError("Forecast model is not one of this env's forecast_models")
 
     def _baseline_metadata(self) -> dict:
         return {

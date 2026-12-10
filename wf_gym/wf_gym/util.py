@@ -1,4 +1,5 @@
 import os
+from typing import Any
 from dataclasses import dataclass, field
 
 import yaml
@@ -268,6 +269,8 @@ class FCfg:
     output_vars: list[str] | None = None
     obs: str | None = None  # all, avg
     len: int | None = None  # number of days to forecast
+    # What the STFM is fed (wf_gym/envs/stfm_inputs). None = true model inputs, as in every trained run.
+    inputs: dict[str, Any] | None = None
 
 
 @dataclass

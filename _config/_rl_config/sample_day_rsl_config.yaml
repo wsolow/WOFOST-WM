@@ -1,0 +1,44 @@
+# PPO for the day-level (within-season) sampling allocator: train_sample.py --level day.
+# One env = one field; one step = one day (action: sample or not); an episode = one season.
+train_cfg:
+  runner_class_name: "OnPolicyRunner"
+  num_steps_per_env: null      # null -> days per season (one rollout = one season per field)
+  seed: 1
+  # asymmetric actor-critic: the actor sees deployable features only, the critic also theta*, Phi
+  obs_groups: {"policy": ["policy"], "critic": ["policy", "privileged"]}
+  save_interval: 10
+  empirical_normalization: null
+  runner:
+     checkpoint: -1
+     experiment_name: sample_day_ppo
+     load_run: -1
+     log_interval: 1
+     max_iterations: 300
+     record_interval: -1
+     resume: False
+     resume_path: null
+     run_name: ""
+  policy:
+     class_name: "ActorCritic"   # day features carry the season so far (score rank, budget pace)
+     activation: "elu"
+     actor_hidden_dims: [64, 64]
+     critic_hidden_dims: [128, 128]
+     init_noise_std: 1.0
+     action_type: "multi_discrete"
+     actor_obs_normalization: true
+     critic_obs_normalization: true
+  algorithm:
+     class_name: "PPO"
+     clip_param: 0.2
+     desired_kl: 0.01
+     entropy_coef: 0.01
+     gamma: 0.999                # per day; also the end-of-season shaping gamma
+     lam: 0.98
+     learning_rate: 0.0003
+     max_grad_norm: 0.5
+     num_learning_epochs: 5
+     num_mini_batches: 4
+     schedule: "adaptive"
+     use_clipped_value_loss: True
+     value_loss_coef: 1.0
+  init_member_classes: {}

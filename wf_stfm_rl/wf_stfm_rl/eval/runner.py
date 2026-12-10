@@ -116,6 +116,44 @@ def run_policy(
     )
 
 
+def run_day_policy(day_env, season_policy, day_policy, fields, episode: int, costs=None, estimator: str = "") -> EpisodeResult:
+    """Deployment with a learned within-season allocator: ``season_policy`` picks each season's
+    budget from the season env, ``day_policy`` (``LearnedPolicy`` of a day-level run, or any
+    callable env -> (E,) {0, 1}) decides each day."""
+    import time
+
+    import torch
+
+    t0 = time.time()
+    day_env.budget_fn = lambda env: np.asarray(season_policy(env.outer), dtype=np.int64)
+    day_env.set_fixed(fields, costs, episode=episode)
+    outer = day_env.outer
+    phi0 = outer.pot["phi"].copy()
+    rec = {k: [] for k in ("samples", "online_profit", "phi", "param_error", "refit_param_error", "forecast_rmse")}
+    v_true, phases = None, {"reset": time.time() - t0}
+    for _ in range(outer.K):
+        while True:
+            act = day_policy.indices(day_env) if hasattr(day_policy, "indices") else np.asarray(day_policy(day_env))
+            _, _, dones, extras = day_env.step(torch.as_tensor(act)[:, None])
+            if bool(dones[0]):
+                break
+        s = extras["season"]
+        for name, sec in s["seconds"].items():
+            phases[name] = phases.get(name, 0.0) + sec
+        rec["samples"].append(s["samples"])
+        rec["online_profit"].append(s["online_profit"])
+        rec["phi"].append(s["phi_after"])
+        rec["param_error"].append(s["param_error_after"])
+        rec["refit_param_error"].append(s["refit_param_error_after"])
+        rec["forecast_rmse"].append(s.get("forecast_rmse_after"))
+        v_true = s.get("v_true_after", v_true)
+    if any(x is None for x in rec["forecast_rmse"]):
+        rec["forecast_rmse"] = None
+    name = f"{season_policy.name}+{getattr(day_policy, 'name', 'day')}"
+    return EpisodeResult(policy=name, estimator=estimator, episode=int(episode), labels=list(fields.labels),
+                         phi0=phi0.tolist(), v_true=v_true, seconds=time.time() - t0, phase_seconds=phases, **rec)
+
+
 def summarize(results: list[dict], field_idx=None, costs=(0.0, 50.0, 200.0)) -> dict:
     """Mean over episodes and fields (``field_idx``: a subset of field columns)."""
 

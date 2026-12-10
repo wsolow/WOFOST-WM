@@ -155,13 +155,28 @@ class SeasonVecEnv(VecEnv):
         self.true_outside = ((U_true < -1e-9) | (U_true > 1 + 1e-9)).any(axis=1)
         self.theta_true = np.clip(U_true, 0.0, 1.0)
         # Per field: K online years then M potential years, without replacement
-        years = np.stack([rng.permutation(self.year_pool)[: self.K + self.M] for _ in range(self.E)])
+        order = str(self.cfg.season.get("year_order", "random"))
+        if order == "random":
+            years = np.stack([rng.permutation(self.year_pool)[: self.K + self.M] for _ in range(self.E)])
+        elif order == "chronological":  # online seasons consecutive; potential years from the rest
+            n_pool = len(self.year_pool)
+            starts = rng.integers(0, n_pool - self.K + 1, size=self.E)
+            years = []
+            for s0 in starts:
+                online = self.year_pool[s0 : s0 + self.K]
+                rest = np.setdiff1d(self.year_pool, online)
+                years.append(np.concatenate([online, rng.permutation(rest)[: self.M]]))
+            years = np.stack(years)
+        else:
+            raise ValueError(f"Unknown season.year_order {order!r}")
         self.online_years, phi_years = years[:, : self.K], years[:, self.K :]
         self.control_seeds = rng.integers(0, 2**31 - 1, size=(self.E, self.K))
         phi_seeds = rng.integers(0, 2**31 - 1, size=(self.E, max(self.M, 1)))[:, : self.M]
         self.rhat_years = rng.choice(self.year_pool, size=(self.E, self.K, int(self.cfg.features.rhat_years)))
         self.rhat_seeds = rng.integers(0, 2**31 - 1, size=(self.E, self.K, int(self.cfg.features.rhat_years)))
         refit_seeds = rng.integers(0, 2**31 - 1, size=self.E)
+        self.drift_rng = np.random.default_rng([int(self.cfg.season.seed), self.episode, 13])
+        self.phi_years, self.phi_seeds = phi_years, phi_seeds
 
         self.k = 0
         self.episode_length_buf.zero_()
@@ -178,14 +193,14 @@ class SeasonVecEnv(VecEnv):
     def _update_belief(self, k: int) -> np.ndarray:
         """Population (timing score, R-hat, spread feature) after the refit; returns theta_hat."""
         rng = np.random.default_rng([int(self.cfg.season.seed), self.episode, k, 7])
-        self.population = self.belief.build(self.refit, self.datasets, self.refit.theta, rng)
+        self.population = self.belief.build(self.refit, self._fit_data(), self.refit.theta, rng)
         self.particles = self.population.as_tuple()  # (P, E, d), (P, E)
         self.spread = self.population.spread()  # (E,)
         if self.estimate == "oracle":
             return self.theta_true.copy()
         if self.estimate == "refit":
             return self.refit.theta.copy()
-        has_data = np.array([ds.num_observed > 0 for ds in self.datasets])
+        has_data = np.array([ds.num_observed > 0 for ds in self._fit_data()])
         return np.where(has_data[:, None], np.clip(self.population.posterior_mean(), 0.0, 1.0), self.theta0)
 
     def _update_rhat(self) -> None:
@@ -230,6 +245,15 @@ class SeasonVecEnv(VecEnv):
         self.episode_length_buf.copy_(snap["episode_length_buf"])
         self.refit.load_state(snap["refit"])
 
+    def _drift(self) -> None:
+        """Fields move between seasons; Phi is re-based on the new truth (not a telescoping shaping)."""
+        self.fields = self.prior.drift(self.fields, float(self.cfg.season.drift_std), self.drift_rng)
+        U_true = np.stack([self.space.encode(d) for d in self.fields.as_dicts()])
+        self.true_outside = ((U_true < -1e-9) | (U_true > 1 + 1e-9)).any(axis=1)
+        self.theta_true = np.clip(U_true, 0.0, 1.0)
+        self.potential.reset(self.fields, self.theta_true, self.phi_years, self.phi_seeds)
+        self.pot = self.potential.value(self.theta_hat)
+
     # ---- observations -----------------------------------------------------------------------
     def _policy_features(self) -> np.ndarray:
         scale = float(self.reward_cfg.scale)
@@ -273,27 +297,48 @@ class SeasonVecEnv(VecEnv):
         a = torch.as_tensor(actions).reshape(self.E, -1)[:, 0].cpu().numpy().astype(np.int64)
         return self.choices[a]
 
+    def begin_season(self) -> tuple[SeededControlPolicy, np.ndarray]:
+        """Put the fields and theta_hat in the env; the season's control policy and years."""
+        apply_fields(self.stack.stfm_env.base, self.fields)
+        self.evaluator.set_stfm(self.theta_hat)
+        return SeededControlPolicy(self.stack.policy, self.control_seeds[:, self.k]), self.online_years[:, self.k]
+
+    def _fit_data(self) -> list[StfmDataset]:
+        W = self.cfg.season.get("data_window")
+        if W is None or self.k + 1 <= int(W):
+            return self.datasets
+        out = []
+        for ds in self.datasets:
+            w = StfmDataset(self.stack.sim.input_vars, self.stack.sim.output_vars)
+            for traj in ds.trajs[-int(W):]:
+                w.add(traj)
+            out.append(w)
+        return out
+
     @torch.no_grad()
     def step(self, actions):
         n = self.budgets(actions)
-        k = self.k
-        spread_before = self.spread.copy()
         t0 = time.time()
-        stfm_env = self.stack.stfm_env
-        apply_fields(stfm_env.base, self.fields)
-        self.evaluator.set_stfm(self.theta_hat)
-        policy = SeededControlPolicy(self.stack.policy, self.control_seeds[:, k])
+        policy, years = self.begin_season()
         sampler = None
         if n.any():
             self.sampler.set_budgets(n)
             sampler = self.sampler
         particles = self.particles if sampler is not None and sampler.needs_particles else None
-        traj = stfm_env.run_episode(policy, self.online_years[:, k], sampler, particles, self.noise, self.corrector)
+        traj = self.stack.stfm_env.run_episode(policy, years, sampler, particles, self.noise, self.corrector)
+        return self.finish_season(traj, n, time.time() - t0)
+
+    @torch.no_grad()
+    def finish_season(self, traj, n: np.ndarray, season_seconds: float = 0.0):
+        """Add the season's samples, refit, rebuild the belief, reward; returns the VecEnv step tuple."""
+        k = self.k
+        spread_before = self.spread.copy()
         for e in range(self.E):
             self.datasets[e].add(select_seasons(traj, e))
         taken = traj.obs_mask.sum(axis=0)
         t1 = time.time()
-        self.refit.fit(self.datasets)
+        t0 = t1 - season_seconds
+        self.refit.fit(self._fit_data())
         theta_new = self._update_belief(k + 1)
         t2 = time.time()
         pot_new = self.potential.value(theta_new)
@@ -329,6 +374,8 @@ class SeasonVecEnv(VecEnv):
         self.k += 1
         self.episode_length_buf += 1
         done = self.k >= self.K
+        if not done and float(self.cfg.season.get("drift_std", 0.0)) > 0:
+            self._drift()
         if not done:
             self._update_rhat()
         t4 = time.time()
@@ -341,7 +388,7 @@ class SeasonVecEnv(VecEnv):
             "/season/reward": float(reward.mean()),
             "/season/online_profit": float(np.mean(season["online_profit"])),
             "/season/rhat": float(self.rhat_value.mean()),
-        }
+        } | {f"/time/{name}": float(sec) for name, sec in season["seconds"].items()}
         extras = {"log": log, "season": season}
         if done:
             extras["episode_end"] = {"theta_hat": self.theta_hat.copy(), "theta_true": self.theta_true.copy()}

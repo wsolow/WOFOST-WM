@@ -202,6 +202,26 @@ class FieldPrior:
             cols.append(v if c.knot is None else v[:, 2 * c.knot + 1])
         return np.stack(cols, axis=1)
 
+    def with_coords(self, fields: FieldBatch, X: np.ndarray) -> FieldBatch:
+        """Copy of ``fields`` with its prior coordinates set to ``X`` (n, dim); every other value kept."""
+        values = {k: v.copy() for k, v in fields.values.items()}
+        for j, c in enumerate(self.coords):
+            if c.knot is None:
+                values[c.name] = X[:, j].copy()
+            else:
+                values[c.name][:, 2 * c.knot + 1] = X[:, j]
+        return FieldBatch(values, list(fields.labels))
+
+    def drift(self, fields: FieldBatch, std: float, rng: np.random.Generator) -> FieldBatch:
+        """One random-walk step: coordinates += N(0, (std x box width)^2), clipped to each
+        coordinate's limits, monotone tables re-sorted. Coordinates fixed in the prior stay."""
+        lo, hi = self._box(0.0)
+        width = hi - lo
+        X = self.coords_of(fields) + std * width * rng.standard_normal((len(fields), self.dim))
+        lims = np.array([c.limits for c in self.coords])
+        X = np.where(width > 0, np.clip(X, lims[:, 0], lims[:, 1]), self.coords_of(fields))
+        return self.with_coords(fields, self._sort_monotone(X))
+
     def unit_coords(self, fields: FieldBatch) -> np.ndarray:
         """Coordinates scaled so the prior box is [0, 1] (fixed coordinates give 0); e.g. critic inputs."""
         lo, hi = self._box(0.0)
