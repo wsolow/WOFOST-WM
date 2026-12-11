@@ -1,8 +1,10 @@
 # plot/
 
 Every plotting script sits in this folder and is self-contained (its own loading, styling and saving code; no
-imports between scripts). Every figure goes under `plot/figures/`. Regenerate everything with
-`_exp_config/stfm/plot/plot_all.sh` (sections: `optim`, `bars`, `online`, `claude`).
+imports between scripts). Every figure goes under `plot/figures/`. `_exp_config/stfm/plot/plot_all.sh` regenerates the current set: the
+online-learning figures for crop domains nitro_mod1/2/3 (inputs curves, sampling curves and days, noise curves and
+grids). The other scripts and their figures (`plot/old_figures/`, made with `_exp_config/stfm/old/plot/plot_all.sh`)
+belong to the earlier domains, now in `_config/_crop_config/wheat/old_mods/`; nitro_mod1/2/3 were nitro_mod5/7/9.
 
 | Folder | Holds |
 |---|---|
@@ -32,8 +34,8 @@ imports between scripts). Every figure goes under `plot/figures/`. Regenerate ev
 | `online_claude_vs_optimizers.py` | Claude as optimizer vs Adam/CMA-ES/BayesOpt -> `figures/online_learning/claude/claude_vs_optimizers.png` |
 
 The `online_*` scripts take `--domain <name>|all` and find the available arms (strategy, budget, noise) from the run
-folders of every online-learning experiment (`exp2`, `exp3`, `exp4`, `screen` under
-`_stfm_runs/online_learning/`), so one script covers every crop domain. The sampling scripts take `--include_claude`
+folders of the online-learning experiments (`exp3` sampling, `exp4` noise under
+`_stfm_runs/online_learning/`; the earlier `exp2`/`screen`/`exp3_claude` runs are in `_stfm_runs/old_online_learning/`), so one script covers every crop domain. The sampling scripts take `--include_claude`
 to add the Claude sampler arms (`exp3_claude`); those figures go to `figures/online_learning/claude/`. All of them
 take `--partial` to include unfinished runs.
 

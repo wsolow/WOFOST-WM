@@ -1,6 +1,6 @@
 """Online STFM learning: samples per season x sample noise across years, for one strategy.
 
-    python3 -m plot.online_noise_grid --domain nitro_mod5                       # every strategy, profit + RMSE
+    python3 -m plot.online_noise_grid --domain nitro_mod1                       # every strategy, profit + RMSE
     python3 -m plot.online_noise_grid --domain all --strategy random --metric profit
 
 Laid out like the budget figure (online_budget_curves.py). Rows: execution delay. Columns:
@@ -30,7 +30,7 @@ ROOT = Path(__file__).resolve().parents[1]
 RUNS = ROOT / "_stfm_runs" / "online_learning"
 FIGURES = ROOT / "plot" / "figures" / "online_learning"
 # Searched in order; the first experiment holding an arm wins (E3 reuses E2's random/fixed arms).
-EXPS = ["exp2", "exp3", "exp4", "screen"]
+EXPS = ["exp3", "exp4"]
 CLAUDE_EXPS = ["exp3_claude"]
 LAGS = ["idaho_lag0", "idaho_lag7"]
 ARM_RE = re.compile(
@@ -232,7 +232,7 @@ def figure(domain: str, strategy: tuple, arms: dict, metric: str, partial: bool)
 
 def main() -> None:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("--domain", default="all", help="Crop domain folder name (nitro_mod5, ...) or 'all'")
+    p.add_argument("--domain", default="all", help="Crop domain folder name (nitro_mod1, ...) or 'all'")
     p.add_argument("--strategy", nargs="*", choices=list(SLUGS.values()), default=list(SLUGS.values()))
     p.add_argument(
         "--metric", nargs="*", choices=["profit", "forecast_rmse_NAVAIL"], default=["profit", "forecast_rmse_NAVAIL"]

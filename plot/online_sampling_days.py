@@ -1,6 +1,6 @@
 """Online STFM learning: where in the season each sampling strategy spends its samples.
 
-    python3 -m plot.online_sampling_days --domain nitro_mod5 --budget 3
+    python3 -m plot.online_sampling_days --domain nitro_mod1 --budget 3
     python3 -m plot.online_sampling_days --domain all                  # budgets 1, 3, 5, 10 where run
     python3 -m plot.online_sampling_days --domain nitro_mod --budget 3 --include_claude
 
@@ -32,7 +32,7 @@ ROOT = Path(__file__).resolve().parents[1]
 RUNS = ROOT / "_stfm_runs" / "online_learning"
 FIGURES = ROOT / "plot" / "figures" / "online_learning"
 # Searched in order; the first experiment holding an arm wins (E3 reuses E2's random/fixed arms).
-EXPS = ["exp2", "exp3", "exp4", "screen"]
+EXPS = ["exp3", "exp4"]
 CLAUDE_EXPS = ["exp3_claude"]
 LAGS = ["idaho_lag0", "idaho_lag7"]
 ARM_RE = re.compile(
@@ -239,7 +239,7 @@ def figure(domain: str, budget: int, exps, partial: bool) -> plt.Figure | None:
 
 def main() -> None:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("--domain", default="all", help="Crop domain folder name (nitro_mod5, ...) or 'all'")
+    p.add_argument("--domain", default="all", help="Crop domain folder name (nitro_mod1, ...) or 'all'")
     p.add_argument("--budget", type=int, nargs="+", default=DEFAULT_BUDGETS)
     p.add_argument("--include_claude", action="store_true", help="Add the Claude sampler arms (exp3_claude)")
     p.add_argument("--partial", action="store_true", help="Include runs that have not finished")

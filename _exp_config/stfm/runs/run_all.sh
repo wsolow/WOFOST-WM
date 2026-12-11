@@ -1,14 +1,13 @@
 #!/bin/bash
-# Rerun every STFM experiment, from scratch or resuming: finished runs are skipped. Regenerates the command
-# files first so they match make_commands.py. Online-learning runs use the CPU (one thread per process).
+# Run every STFM online-learning experiment, from scratch or resuming: finished runs are skipped. Regenerates the
+# command files first so they match make_commands.py. Runs use the CPU (one thread per process).
 #
-#   NJOBS=12 _exp_config/stfm/runs/run_all.sh                 # online learning: E2+E3+screen, then E4
-#   NJOBS=6  _exp_config/stfm/runs/run_commands.sh _exp_config/stfm/runs/optim.txt   # optimizer comparison (GPU)
+#   NJOBS=18 _exp_config/stfm/runs/run_all.sh
 #
-# exp4.txt runs after exp3.txt: its addl arm order (best arm first) was chosen from the E3 results.
+# The three files share one pool. inputs.txt needs the per-policy input tables first
+# (python3 -m rl.stfm.make_input_climatology; written to _stfm_runs/_inputs/).
 set -eu
 cd "$(dirname "$0")/../../.."
 R=_exp_config/stfm/runs
 python3 $R/make_commands.py
-$R/run_commands.sh $R/exp2.txt $R/exp3.txt $R/screen.txt
-$R/run_commands.sh $R/exp4.txt
+$R/run_commands.sh $R/exp3.txt $R/inputs.txt $R/exp4.txt

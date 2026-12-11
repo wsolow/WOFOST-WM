@@ -1,5 +1,14 @@
 # Online STFM learning — Experiments 2–4
 
+> **2026-12-11 reorganization.** Crop domains were renamed: nitro_mod1/2/3 are the former nitro_mod5/7/9; every other
+> domain is in `_config/_crop_config/wheat/old_mods/`. The current command files (`_exp_config/stfm/runs/`: exp3
+> sampling, exp4 noise, inputs; nitro_mod1/2/3 only) write to `_stfm_runs/online_learning/`, and
+> `_exp_config/stfm/plot/plot_all.sh` writes `plot/figures/online_learning/`. Runs already made on nitro_mod5/7/9 were
+> copied under the new names (their run.yaml still shows the old paths); the configs are byte-identical. Everything
+> below this note describes the earlier layout and names: those runs are in `_stfm_runs/old_online_learning/`, the
+> figures in `plot/old_figures/`, the command files in `_exp_config/stfm/old/`, and the oracle evals in
+> `_hpc_experiments/reduced_vars/<lag>/default/old_mods/`.
+
 This covers the online-learning experiments (`rl.stfm.run_stfm_optim`). A frozen RL policy runs in a shifted crop
 domain. After every season the nitro STFM FParams are refit, using Adam, on the days that were sampled that
 season. The policy is evaluated once before any data (year 0) and again after every season, up to 10 seasons.

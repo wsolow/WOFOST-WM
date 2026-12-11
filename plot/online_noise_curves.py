@@ -1,6 +1,6 @@
 """Online STFM learning with noisy samples: learning curves per noise level, one line per strategy.
 
-    python3 -m plot.online_noise_curves --domain nitro_mod5             # every budget with noise runs
+    python3 -m plot.online_noise_curves --domain nitro_mod1             # every budget with noise runs
     python3 -m plot.online_noise_curves --domain all --budget 3
 
 Rows: execution delay. Columns: Gaussian noise std on the sampled NAVAIL (0 = the noise-free
@@ -29,7 +29,7 @@ ROOT = Path(__file__).resolve().parents[1]
 RUNS = ROOT / "_stfm_runs" / "online_learning"
 FIGURES = ROOT / "plot" / "figures" / "online_learning"
 # Searched in order; the first experiment holding an arm wins (E3 reuses E2's random/fixed arms).
-EXPS = ["exp2", "exp3", "exp4", "screen"]
+EXPS = ["exp3", "exp4"]
 CLAUDE_EXPS = ["exp3_claude"]
 LAGS = ["idaho_lag0", "idaho_lag7"]
 ARM_RE = re.compile(
@@ -218,7 +218,7 @@ def figure(domain: str, budget: int, arms: dict, levels, strategies, metric: str
 
 def main() -> None:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("--domain", default="all", help="Crop domain folder name (nitro_mod5, ...) or 'all'")
+    p.add_argument("--domain", default="all", help="Crop domain folder name (nitro_mod1, ...) or 'all'")
     p.add_argument("--budget", type=int, nargs="*", default=None, help="Default: every budget with noise runs")
     p.add_argument("--metric", default="profit", choices=list(METRIC_LABELS))
     p.add_argument("--partial", action="store_true", help="Include runs that have not finished")

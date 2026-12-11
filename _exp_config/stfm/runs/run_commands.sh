@@ -2,7 +2,7 @@
 # Run every command in one or more files from make_commands.py, NJOBS at a time (default 18),
 # from the repo root. The files share one pool.
 #
-#   NJOBS=18 _exp_config/stfm/runs/run_commands.sh _exp_config/stfm/runs/exp2.txt _exp_config/stfm/runs/exp3.txt
+#   NJOBS=18 _exp_config/stfm/runs/run_commands.sh _exp_config/stfm/runs/exp3.txt _exp_config/stfm/runs/exp4.txt
 #
 # A run whose --out directory already holds final_theta.npy is skipped, so rerunning a file
 # resumes it. An unfinished run's directory is cleared first: run_stfm_optim appends to

@@ -2,7 +2,7 @@
 
     python3 -m plot.online_inputs_curves                        # profit
     python3 -m plot.online_inputs_curves --metric forecast_rmse_NAVAIL
-    python3 -m plot.online_inputs_curves --domains nitro_mod7 nitro_mod8   # -> curves_profit_7_8.png
+    python3 -m plot.online_inputs_curves --domains nitro_mod1 nitro_mod3   # -> curves_profit_1_3.png
 
 What the policy's STFM is fed comes from ``wf_gym/envs/stfm_inputs`` (``inputs.name`` in the run config;
 runs in ``_exp_config/stfm/runs/inputs.txt``). Rows: execution delay. Columns: domain x samples per season
@@ -31,7 +31,7 @@ ROOT = Path(__file__).resolve().parents[1]
 RUNS = ROOT / "_stfm_runs" / "online_learning"
 FIGURES = ROOT / "plot" / "figures" / "online_learning"
 # Searched in order; the first experiment holding an arm wins (E3 reuses E2's random/fixed arms).
-EXPS = ["exp2", "exp3", "exp4", "screen"]  # where the true-input arms live
+EXPS = ["exp3", "exp4"]  # where the true-input arms live
 CLAUDE_EXPS = ["exp3_claude"]
 LAGS = ["idaho_lag0", "idaho_lag7"]
 ARM_RE = re.compile(
@@ -145,7 +145,7 @@ PROVIDERS = {  # name -> (label, color); "true" arms come from EXPS, the others 
     "climatology": ("B: climatology", "#00b894"),
     "uptake_model": ("D: uptake model (fitted)", "#f47230"),
 }
-DOMAINS = ["nitro_mod5", "nitro_mod7", "nitro_mod9"]
+DOMAINS = ["nitro_mod1", "nitro_mod2", "nitro_mod3"]
 BUDGETS = [1, 3]
 
 
