@@ -49,7 +49,7 @@ class UptakeModelInputs(InputProvider):
         if cfg.get("params_path"):
             with open(cfg["params_path"]) as f:
                 fitted = yaml.safe_load(f) or {}
-            unknown = [k for k in fitted if k not in self.param_defaults]
+            unknown = [k for k in fitted if k not in self.param_defaults and k != "tbase"]
             if unknown:
                 raise KeyError(f"{cfg['params_path']}: unknown uptake parameters {unknown}")
             cfg = {**fitted, **{k: v for k, v in cfg.items() if v is not None}}
@@ -69,7 +69,8 @@ class UptakeModelInputs(InputProvider):
         return torch.stack(cols, dim=1)
 
     def gdd(self, drv) -> torch.Tensor:
-        return torch.clamp(drv.TEMP - self.tbase, min=0.0)
+        """Daily GDD, float32 (the weather is float64): the env, the recorded feature and the replay share it."""
+        return torch.clamp(drv.TEMP - self.tbase, min=0.0).to(torch.float32)
 
     # ----------------------------------------------------------------- env side
     def reset(self, env, inds) -> None:

@@ -14,6 +14,9 @@ Bounds come from an optional yaml (absolute values)::
       dx: [0.005, 5.0]     # bounds for every x increment
       y: [0.0, 1.0]        # bounds for every y value
 
+``input_names`` are parameters of the STFM's input model (``wf_gym.envs.stfm_inputs``, option D)
+rather than of the STFM: they are searched like any other scalar, but ``apply`` writes them into
+the input provider passed as ``inputs`` instead of the model.
 """
 
 from __future__ import annotations
@@ -55,6 +58,7 @@ class ParamSpace:
         bounds: dict | str | None = None,
         rel: float = 0.5,
         zero_bounds=(0.0, 1.0),
+        input_names: list[str] | tuple = (),
     ):
         self.base = {k: (list(v) if isinstance(v, (list, tuple)) else float(v)) for k, v in base.items()}
         if isinstance(bounds, str):
@@ -70,6 +74,10 @@ class ParamSpace:
         if unknown:
             raise KeyError(f"Parameters {unknown} are not in the STFM FParams {sorted(self.base)}")
         self.names = [n for n in names if n not in set(exclude)]
+        self.input_names = [n for n in input_names if n in self.names]
+        missing = [n for n in input_names if n not in self.base]
+        if missing:
+            raise KeyError(f"Input-model parameters {missing} have no base value")
         self.rel = rel
         self.zero_bounds = tuple(float(b) for b in zero_bounds)
 
@@ -209,13 +217,39 @@ class ParamSpace:
             out[name] = v[0].tolist() if v.ndim == 2 else float(v[0])
         return out
 
-    def apply(self, model, U: np.ndarray, repeat: int = 1) -> None:
+    @property
+    def input_coords(self) -> np.ndarray:
+        """(d,) bool: coordinates that belong to the input model."""
+        return np.array([c.name in self.input_names for c in self.coords], dtype=bool)
+
+    def _tensors(self, U, repeat: int, device) -> dict:
+        """name -> (P * repeat,) or (P * repeat, 2n) float32 tensors, row ``p * repeat + r`` = candidate ``p``."""
+        values = self.decode_torch(U) if torch.is_tensor(U) else self.decode(U)
+        out = {}
+        for name, v in values.items():
+            if torch.is_tensor(v):
+                out[name] = v.repeat_interleave(repeat, dim=0).to(device=device, dtype=torch.float32)
+            else:
+                out[name] = torch.as_tensor(np.repeat(v, repeat, axis=0), dtype=torch.float32, device=device)
+        return out
+
+    def input_values(self, U, repeat: int, device) -> dict:
+        """The input-model parameters of P candidates, as ``apply`` writes them: name -> (P * repeat,)."""
+        if not self.input_names:
+            return {}
+        return {k: v for k, v in self._tensors(U, repeat, device).items() if k in self.input_names}
+
+    def apply(self, model, U: np.ndarray, repeat: int = 1, inputs=None, skip_inputs: bool = False) -> None:
         """Write a batch of P unit vectors into ``model`` with ``num_models == P * repeat``.
 
         Model ``p * repeat + r`` gets candidate ``p``. Call ``model.reset()`` afterwards:
         some initial states are derived from parameters. A torch ``U`` keeps the autograd graph (params become differentiable functions of ``U``);
-        a numpy ``U`` gives the same values without a graph.
+        a numpy ``U`` gives the same values without a graph. Input-model parameters go to ``inputs``
+        (an input provider with ``set_param``), which is then required unless ``skip_inputs`` (a replay
+        STFM, whose inputs are computed outside the model).
         """
+        if self.input_names and inputs is None and not skip_inputs:
+            raise ValueError(f"Parameters {self.input_names} belong to the input model: pass inputs=<provider>")
         if torch.is_tensor(U):
             values = self.decode_torch(U)
             P = values[self.names[0]].shape[0] if self.names else (U.shape[0] if U.ndim == 2 else 1)
@@ -229,7 +263,11 @@ class ParamSpace:
                 t = v.repeat_interleave(repeat, dim=0).to(device=model.device, dtype=torch.float32)
             else:
                 t = torch.as_tensor(np.repeat(v, repeat, axis=0), dtype=torch.float32, device=model.device)
-            set_param(model, name, t)
+            if name in self.input_names:
+                if not skip_inputs:
+                    inputs.set_param(name, t)
+            else:
+                set_param(model, name, t)
 
 
 def set_param(model, name: str, value: torch.Tensor) -> None:

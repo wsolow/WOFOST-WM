@@ -32,7 +32,7 @@ ROOT = Path(__file__).resolve().parents[1]
 RUNS = ROOT / "_stfm_runs" / "online_learning"
 FIGURES = ROOT / "plot" / "figures" / "online_learning"
 # Searched in order; the first experiment holding an arm wins (E3 reuses E2's random/fixed arms).
-EXPS = ["exp2", "exp3", "exp4", "exp4_addl", "screen"]
+EXPS = ["exp2", "exp3", "exp4", "screen"]
 CLAUDE_EXPS = ["exp3_claude"]
 LAGS = ["idaho_lag0", "idaho_lag7"]
 ARM_RE = re.compile(
@@ -139,6 +139,7 @@ def style_axis(ax, metric, xlabel=None, ylabel=True) -> None:
     if metric == "profit":
         ax.yaxis.set_major_formatter(matplotlib.ticker.StrMethodFormatter("{x:,.0f}"))
 
+
 SUMMARY_LABELS = {
     "profit_mean": "Mean profit, years 1-10",
     "profit_final": "Profit after year 10",
@@ -165,7 +166,6 @@ def summarize(runs: list[dict], name: str):
     return float(np.nanmean(vals)), float(np.nanmin(vals)), float(np.nanmax(vals))
 
 
-
 def save(fig, out: Path) -> None:
     out.parent.mkdir(parents=True, exist_ok=True)
     fig.savefig(out, dpi=200, bbox_inches="tight")
@@ -174,11 +174,26 @@ def save(fig, out: Path) -> None:
 
 
 def legend_below(fig, handles, labels, ncol) -> None:
-    fig.legend(handles, labels, loc="lower center", ncol=ncol, frameon=False, fontsize=9.5,
-               bbox_to_anchor=(0.5, 0.0), handlelength=2.6)
+    fig.legend(
+        handles,
+        labels,
+        loc="lower center",
+        ncol=ncol,
+        frameon=False,
+        fontsize=9.5,
+        bbox_to_anchor=(0.5, 0.0),
+        handlelength=2.6,
+    )
 
-MARKERS = {"Random": "o", "Fixed interval": "D", "Decision disagreement": "^", "Prediction uncertainty": "s",
-           "Parameter information": "P", "Pred. uncertainty, planned (oracle)": "v"}
+
+MARKERS = {
+    "Random": "o",
+    "Fixed interval": "D",
+    "Decision disagreement": "^",
+    "Prediction uncertainty": "s",
+    "Parameter information": "P",
+    "Pred. uncertainty, planned (oracle)": "v",
+}
 ROWS = ["profit_mean", "profit_final", "rmse_final"]
 
 
@@ -189,8 +204,9 @@ def figure(domain: str, exps, partial: bool) -> plt.Figure | None:
     strategies = [s for s in STRATEGIES if any(k[:2] == s for k in keys)]
     if not budgets:
         return None
-    fig, axes = plt.subplots(len(ROWS), len(LAGS), figsize=(4.6 * len(LAGS), 2.7 * len(ROWS)), sharex=True,
-                             squeeze=False)
+    fig, axes = plt.subplots(
+        len(ROWS), len(LAGS), figsize=(4.6 * len(LAGS), 2.7 * len(ROWS)), sharex=True, squeeze=False
+    )
     for c, lag in enumerate(LAGS):
         floor = load_runs(arms[lag].get((*FLOOR, 0.0)), partial)
         oracle = oracle_profit(lag, domain)
@@ -208,16 +224,26 @@ def figure(domain: str, exps, partial: bool) -> plt.Figure | None:
                     continue
                 xs, m, lo, hi = zip(*pts)
                 ax.fill_between(xs, lo, hi, color=color, alpha=0.10, linewidth=0, zorder=2)
-                ax.plot(xs, m, color=color, linestyle=ls, marker=MARKERS.get(label, "o"), markersize=5,
-                        linewidth=1.8, zorder=4)
+                ax.plot(
+                    xs,
+                    m,
+                    color=color,
+                    linestyle=ls,
+                    marker=MARKERS.get(label, "o"),
+                    markersize=5,
+                    linewidth=1.8,
+                    zorder=4,
+                )
             ax.set_xticks(budgets)
             style_axis(ax, metric, "Samples per season" if r == len(ROWS) - 1 else None, ylabel=c == 0)
             if metric.startswith("profit"):
                 ax.yaxis.set_major_formatter(matplotlib.ticker.StrMethodFormatter("{x:,.0f}"))
             if r == 0:
                 ax.set_title(lag_label(lag), fontsize=11, color=TEXT)
-    handles = [Line2D([], [], color=STRATEGIES[s][1], ls=STRATEGIES[s][2], marker=MARKERS.get(STRATEGIES[s][0], "o"),
-                      lw=2) for s in strategies]
+    handles = [
+        Line2D([], [], color=STRATEGIES[s][1], ls=STRATEGIES[s][2], marker=MARKERS.get(STRATEGIES[s][0], "o"), lw=2)
+        for s in strategies
+    ]
     labels = [STRATEGIES[s][0] for s in strategies]
     handles += [Line2D([], [], color=REF, ls=(0, (5, 3)), lw=1.4), Line2D([], [], color=ORACLE, ls=(0, (1, 2)), lw=1.4)]
     labels += ["No samples (stale STFM)", "True FParams (profit)"]
@@ -240,8 +266,14 @@ def main() -> None:
         if fig is None:
             print(f"No noise-free sampling runs for {domain}")
             continue
-        save(fig, FIGURES / "claude" / f"{domain}_sampling_summary.png" if args.include_claude
-             else FIGURES / domain / "sampling_summary.png")
+        save(
+            fig,
+            (
+                FIGURES / "claude" / f"{domain}_sampling_summary.png"
+                if args.include_claude
+                else FIGURES / domain / "sampling_summary.png"
+            ),
+        )
 
 
 if __name__ == "__main__":

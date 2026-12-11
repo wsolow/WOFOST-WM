@@ -32,7 +32,7 @@ ROOT = Path(__file__).resolve().parents[1]
 RUNS = ROOT / "_stfm_runs" / "online_learning"
 FIGURES = ROOT / "plot" / "figures" / "online_learning"
 # Searched in order; the first experiment holding an arm wins (E3 reuses E2's random/fixed arms).
-EXPS = ["exp2", "exp3", "exp4", "exp4_addl", "screen"]
+EXPS = ["exp2", "exp3", "exp4", "screen"]
 CLAUDE_EXPS = ["exp3_claude"]
 LAGS = ["idaho_lag0", "idaho_lag7"]
 ARM_RE = re.compile(
@@ -148,8 +148,17 @@ def save(fig, out: Path) -> None:
 
 
 def legend_below(fig, handles, labels, ncol) -> None:
-    fig.legend(handles, labels, loc="lower center", ncol=ncol, frameon=False, fontsize=9.5,
-               bbox_to_anchor=(0.5, 0.0), handlelength=2.6)
+    fig.legend(
+        handles,
+        labels,
+        loc="lower center",
+        ncol=ncol,
+        frameon=False,
+        fontsize=9.5,
+        bbox_to_anchor=(0.5, 0.0),
+        handlelength=2.6,
+    )
+
 
 DAYS, BIN = 250, 10
 DEFAULT_BUDGETS = [1, 3, 5, 10]
@@ -169,8 +178,9 @@ def figure(domain: str, budget: int, exps, partial: bool) -> plt.Figure | None:
     if not strategies:
         return None
     rows = 1 + len(strategies)
-    fig, axes = plt.subplots(rows, len(LAGS), figsize=(4.6 * len(LAGS), 1.25 * rows + 0.8), sharex=True,
-                             squeeze=False, layout="constrained")
+    fig, axes = plt.subplots(
+        rows, len(LAGS), figsize=(4.6 * len(LAGS), 1.25 * rows + 0.8), sharex=True, squeeze=False, layout="constrained"
+    )
     edges = np.arange(0, DAYS + BIN, BIN)
     centers = edges[:-1] + BIN / 2
     for c, lag in enumerate(LAGS):
@@ -189,13 +199,28 @@ def figure(domain: str, budget: int, exps, partial: bool) -> plt.Figure | None:
             data = datasets(arms[lag].get((*s, budget, 0.0)), partial)
             if data:
                 days = np.concatenate([np.nonzero(d["obs_mask"])[0] for d in data])
-                ax.bar(centers, np.histogram(days, bins=edges)[0] / max(len(days), 1), width=BIN - 2, color=color,
-                       linewidth=0, zorder=3)
-                ax.text(0.99, 0.92, f"{len(days)} samples", transform=ax.transAxes, ha="right", va="top", fontsize=8,
-                        color="#5e5e5e")
+                ax.bar(
+                    centers,
+                    np.histogram(days, bins=edges)[0] / max(len(days), 1),
+                    width=BIN - 2,
+                    color=color,
+                    linewidth=0,
+                    zorder=3,
+                )
+                ax.text(
+                    0.99,
+                    0.92,
+                    f"{len(days)} samples",
+                    transform=ax.transAxes,
+                    ha="right",
+                    va="top",
+                    fontsize=8,
+                    color="#5e5e5e",
+                )
             else:
-                ax.text(0.5, 0.5, "not run", transform=ax.transAxes, ha="center", va="center", fontsize=9,
-                        color="#5e5e5e")
+                ax.text(
+                    0.5, 0.5, "not run", transform=ax.transAxes, ha="center", va="center", fontsize=9, color="#5e5e5e"
+                )
             style_axis(ax, None, "Day of season" if r == rows - 1 else None, ylabel=False)
             if c == 0:
                 ax.set_ylabel(label.replace(", ", ",\n").replace(" ", "\n", 1), fontsize=8.5, color=TEXT)
@@ -204,8 +229,11 @@ def figure(domain: str, budget: int, exps, partial: bool) -> plt.Figure | None:
         for ax in axes[r]:
             ax.set_ylim(0, top)
     axes[-1, 0].set_xlim(0, DAYS)
-    fig.suptitle(f"{domain_label(domain)} ({domain}): where samples land ({budget} sample{'s' if budget > 1 else ''}"
-                 "/season)", fontsize=12, color=TEXT)
+    fig.suptitle(
+        f"{domain_label(domain)} ({domain}): where samples land ({budget} sample{'s' if budget > 1 else ''}" "/season)",
+        fontsize=12,
+        color=TEXT,
+    )
     return fig
 
 
@@ -222,8 +250,14 @@ def main() -> None:
         for b in args.budget:
             fig = figure(domain, b, exps, args.partial)
             if fig is not None:
-                save(fig, FIGURES / "claude" / f"{domain}_sampling_days_b{b}.png" if args.include_claude
-                     else FIGURES / domain / f"sampling_days_b{b}.png")
+                save(
+                    fig,
+                    (
+                        FIGURES / "claude" / f"{domain}_sampling_days_b{b}.png"
+                        if args.include_claude
+                        else FIGURES / domain / f"sampling_days_b{b}.png"
+                    ),
+                )
 
 
 if __name__ == "__main__":

@@ -29,7 +29,7 @@ ROOT = Path(__file__).resolve().parents[1]
 RUNS = ROOT / "_stfm_runs" / "online_learning"
 FIGURES = ROOT / "plot" / "figures" / "online_learning"
 # Searched in order; the first experiment holding an arm wins (E3 reuses E2's random/fixed arms).
-EXPS = ["exp2", "exp3", "exp4", "exp4_addl", "screen"]
+EXPS = ["exp2", "exp3", "exp4", "screen"]
 CLAUDE_EXPS = ["exp3_claude"]
 LAGS = ["idaho_lag0", "idaho_lag7"]
 ARM_RE = re.compile(
@@ -145,8 +145,17 @@ def save(fig, out: Path) -> None:
 
 
 def legend_below(fig, handles, labels, ncol) -> None:
-    fig.legend(handles, labels, loc="lower center", ncol=ncol, frameon=False, fontsize=9.5,
-               bbox_to_anchor=(0.5, 0.0), handlelength=2.6)
+    fig.legend(
+        handles,
+        labels,
+        loc="lower center",
+        ncol=ncol,
+        frameon=False,
+        fontsize=9.5,
+        bbox_to_anchor=(0.5, 0.0),
+        handlelength=2.6,
+    )
+
 
 def noise_setup(arms: dict) -> tuple[list[float], list[int], list[tuple]]:
     """Noise levels (with 0), budgets that have noise runs, and their strategies."""
@@ -156,8 +165,14 @@ def noise_setup(arms: dict) -> tuple[list[float], list[int], list[tuple]]:
 
 
 def figure(domain: str, budget: int, arms: dict, levels, strategies, metric: str, partial: bool) -> plt.Figure:
-    fig, axes = plt.subplots(len(LAGS), len(levels), figsize=(2.7 * len(levels) + 0.6, 2.7 * len(LAGS)),
-                             sharex=True, sharey="row", squeeze=False)
+    fig, axes = plt.subplots(
+        len(LAGS),
+        len(levels),
+        figsize=(2.7 * len(levels) + 0.6, 2.7 * len(LAGS)),
+        sharex=True,
+        sharey="row",
+        squeeze=False,
+    )
     for r, lag in enumerate(LAGS):
         oracle = oracle_profit(lag, domain) if metric == "profit" else None
         for c, n in enumerate(levels):
@@ -175,15 +190,27 @@ def figure(domain: str, budget: int, arms: dict, levels, strategies, metric: str
             style_axis(ax, metric, "Years of data" if r == len(LAGS) - 1 else None, ylabel=c == 0)
             if r == 0:
                 ax.set_title(f"Noise std {n:g}" + (" (none)" if n == 0 else ""), fontsize=10.5, color=TEXT)
-        axes[r, -1].text(1.04, 0.5, lag_label(lag), transform=axes[r, -1].transAxes, rotation=-90, va="center",
-                         fontsize=10, color=TEXT)
+        axes[r, -1].text(
+            1.04,
+            0.5,
+            lag_label(lag),
+            transform=axes[r, -1].transAxes,
+            rotation=-90,
+            va="center",
+            fontsize=10,
+            color=TEXT,
+        )
     handles = [Line2D([], [], color=STRATEGIES[s][1], ls=STRATEGIES[s][2], lw=2) for s in strategies]
     labels = [STRATEGIES[s][0] for s in strategies]
     if metric == "profit":
         handles.append(Line2D([], [], color=ORACLE, ls=(0, (1, 2)), lw=1.4))
         labels.append("True FParams")
-    fig.suptitle(f"{domain_label(domain)} ({domain}): learning curves under noise, {budget} sample"
-                 f"{'s' if budget > 1 else ''}/season", fontsize=12, color=TEXT)
+    fig.suptitle(
+        f"{domain_label(domain)} ({domain}): learning curves under noise, {budget} sample"
+        f"{'s' if budget > 1 else ''}/season",
+        fontsize=12,
+        color=TEXT,
+    )
     fig.tight_layout(rect=(0, 0.1, 1, 0.96))
     legend_below(fig, handles, labels, ncol=len(labels))
     return fig
@@ -202,8 +229,10 @@ def main() -> None:
         suffix = "" if args.metric == "profit" else "_rmse"
         for b in args.budget or budgets:
             if b in budgets:
-                save(figure(domain, b, arms, levels, strategies, args.metric, args.partial),
-                     FIGURES / domain / f"noise_curves_b{b}{suffix}.png")
+                save(
+                    figure(domain, b, arms, levels, strategies, args.metric, args.partial),
+                    FIGURES / domain / f"noise_curves_b{b}{suffix}.png",
+                )
 
 
 if __name__ == "__main__":

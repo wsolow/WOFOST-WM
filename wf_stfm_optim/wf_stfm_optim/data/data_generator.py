@@ -9,12 +9,22 @@ import torch
 
 
 class DataRecorder:
-    """Class to hook into day_callback that records true-model variables, drivers and executed actions."""
+    """Class to hook into day_callback that records true-model variables, drivers and executed actions.
 
-    def __init__(self, base_env, crop_vars: Sequence[str], weather_vars: Sequence[str]):
+    With ``forecast_name`` it also records what that STFM was fed (``stfm_inputs``, from the env's
+    input provider) and, for a parametric input model, its features (``stfm_features``).
+    """
+
+    def __init__(
+        self, base_env, crop_vars: Sequence[str], weather_vars: Sequence[str], forecast_name: str | None = None
+    ):
         self.base = base_env
         self.crop_vars = list(crop_vars)
         self.weather_vars = list(weather_vars)
+        self.forecast_name = forecast_name
+        self.provider = base_env.stfm_input_providers[forecast_name] if forecast_name is not None else None
+        if self.provider is not None:
+            self.input_vars = list(base_env.forecast_cfgs[forecast_name].input_vars)
         base_env.model.get_output(va=self.crop_vars)  # fail fast on unknown names
         missing = [k for k in self.weather_vars if not hasattr(base_env._drv, k)]
         if missing:
@@ -23,6 +33,10 @@ class DataRecorder:
 
     def reset(self) -> None:
         self.days = {"crop": [], "weather": [], "actions_applied": [], "dates": [], "step_start": []}
+        if self.provider is not None:
+            self.days["stfm_inputs"] = []
+            if self.provider.parametric:
+                self.days["stfm_features"] = []
         self.init_crop = self.base.model.get_output(va=self.crop_vars).cpu().numpy()
         self.last_crop = None
 
@@ -35,6 +49,11 @@ class DataRecorder:
             applied.cpu().numpy() if day_in_step == 0 else np.zeros(applied.shape, dtype=np.float32)
         )
         self.days["step_start"].append(day_in_step == 0)
+        if self.provider is not None:
+            kin = self.base.stfm_inputs[self.forecast_name]
+            self.days["stfm_inputs"].append(torch.stack([kin[k] for k in self.input_vars], dim=-1).cpu().numpy())
+            if self.provider.parametric:
+                self.days["stfm_features"].append(self.provider.last_features.cpu().numpy())
         self.days["dates"].append(np.datetime_as_string(np.asarray(dates, dtype="datetime64[D]")))
 
     def arrays(self) -> dict:

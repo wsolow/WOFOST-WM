@@ -63,6 +63,8 @@ def replay_fields(sim: StfmSimulator, data: dict, U, S: int) -> torch.Tensor:
 
     A torch ``U`` keeps the graph from ``U`` to the predictions.
     """
+    if getattr(sim, "input_model", None) is not None:
+        raise NotImplementedError("replay_fields does not evaluate a parametric STFM input model (option D)")
     F, k = data["F"], data["k"]
     D = data["inputs"].shape[0]
     if torch.is_tensor(U):

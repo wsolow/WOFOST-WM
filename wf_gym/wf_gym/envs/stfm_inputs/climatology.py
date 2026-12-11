@@ -41,13 +41,19 @@ class ClimatologyInputs(InputProvider):
         vars_ = self.cfg.get("vars") or [v for v in self.input_vars if v in table_vars]
         missing = [v for v in vars_ if v not in table_vars or v not in self.input_vars]
         if missing:
-            raise KeyError(f"Climatology vars {missing} not in both the table {table_vars} and input_vars {self.input_vars}")
+            raise KeyError(
+                f"Climatology vars {missing} not in both the table {table_vars} and input_vars {self.input_vars}"
+            )
         self.cols = [self.input_vars.index(v) for v in vars_]
-        self.table = torch.as_tensor(d["mean"][:, [table_vars.index(v) for v in vars_]], dtype=torch.float32, device=device)
+        self.table = torch.as_tensor(
+            d["mean"][:, [table_vars.index(v) for v in vars_]], dtype=torch.float32, device=device
+        )
         self.path = path
 
     def _at(self, day: np.ndarray) -> torch.Tensor:
-        idx = torch.as_tensor(np.clip(np.asarray(day), 0, self.table.shape[0] - 1), device=self.device, dtype=torch.long)
+        idx = torch.as_tensor(
+            np.clip(np.asarray(day), 0, self.table.shape[0] - 1), device=self.device, dtype=torch.long
+        )
         return self.table[idx]  # (E, len(cols))
 
     def _fill(self, true: torch.Tensor, day: np.ndarray) -> torch.Tensor:

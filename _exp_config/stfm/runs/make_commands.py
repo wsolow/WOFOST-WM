@@ -8,6 +8,10 @@ Online learning (``rl.stfm.run_stfm_optim`` + ``_exp_config/stfm/configs/online_
                     shifts nitro_mod4/5/6 (random, fixed, decision disagreement; budgets 1-5)
     exp4.txt        E4 observation noise: nitro_mod (budget 3), then nitro_mod4/5/6 (budgets 1-5 x noise)
     screen.txt      hardness screen of candidate domains nitro_mod7/8/9 (random, budgets 1 and 3)
+    inputs.txt      what the STFM is fed (wf_gym/envs/stfm_inputs): noisy (A), climatology (B), uptake_model (D)
+                    on nitro_mod5/9 (+7/8, candidates for a third domain), random, budgets 1 and 3; out _stfm_runs/online_learning/inputs/<provider>/...
+                    True-input counterparts: exp3 (nitro_mod5) and screen (nitro_mod9). Needs the tables from
+                    rl/stfm/make_input_climatology.py (one per policy).
 Optimizer comparison (``_config/_stfm_optim_config/<optimizer>_random.yaml``, default device = GPU):
     optim.txt       CMA-ES, Adam and BayesOpt on nitro_mod/nitro_mod2 (20 seasons, eval every 2; was eval_stfm.txt
                     at the repo root), then Adam on nitro_mod4/5/6 (10 seasons, eval every season).
@@ -88,6 +92,13 @@ ADDL_NOISE = E4_NOISE
 SCREEN_COMBOS = [(lag, f"nitro_mod{n}") for n in (7, 8, 9) for lag in ("idaho_lag0", "idaho_lag7")]
 SCREEN_BUDGETS = [1, 3]
 
+# STFM input providers (inputs.name); the noise settings are the provider defaults, seeded by the policy seed.
+INPUT_PROVIDERS = ["noisy", "climatology", "uptake_model"]
+INPUT_COMBOS = [
+    (lag, d) for d in ("nitro_mod5", "nitro_mod9", "nitro_mod7", "nitro_mod8") for lag in ("idaho_lag0", "idaho_lag7")
+]
+INPUT_BUDGETS = [1, 3]
+
 # Optimizer comparison runs written to _stfm_runs/<optimizer>/random/reduced_vars/<lag>/<domain>/<policy>.
 OPTIM_ORIG = ["cmaes", "adam", "bayesopt"]  # on nitro_mod and nitro_mod2, config defaults (20 seasons)
 OPTIM_ADDL_DOMAINS = ["nitro_mod4", "nitro_mod5", "nitro_mod6"]  # Adam only, 10 seasons, eval every season
@@ -99,7 +110,14 @@ def arm_name(score: str, allocator: str, budget: int, noise: float | None = None
 
 
 def command(
-    exp: str, lag: str, domain: str, score: str, allocator: str, budget: int, noise: float | None = None
+    exp: str,
+    lag: str,
+    domain: str,
+    score: str,
+    allocator: str,
+    budget: int,
+    noise: float | None = None,
+    extra: str | None = None,
 ) -> list[str]:
     lines = []
     for seed, policy in enumerate(POLICIES[lag]):
@@ -116,6 +134,8 @@ def command(
         ]
         if noise is not None:
             parts.append(f"noise.name=gaussian noise.std.NAVAIL={noise:g}")
+        if extra:
+            parts.append(extra)
         lines.append(" ".join(parts))
     return lines
 
@@ -181,6 +201,17 @@ def screen() -> list[str]:
     return lines
 
 
+def inputs() -> list[str]:
+    lines = []
+    for provider in INPUT_PROVIDERS:
+        for lag, domain in INPUT_COMBOS:
+            for budget in INPUT_BUDGETS:
+                lines += command(
+                    f"inputs/{provider}", lag, domain, "none", "random", budget, extra=f"inputs.name={provider}"
+                )
+    return lines
+
+
 def optim() -> list[str]:
     def line(optimizer, lag, domain, policy, extra=""):
         return (
@@ -206,6 +237,7 @@ def main() -> None:
         ("exp3", lambda: exp3() + _exp3_addl()),
         ("exp4", lambda: exp4() + _exp4_addl()),
         ("screen", screen),
+        ("inputs", inputs),
         ("optim", optim),
     )
     for name, build in builds:

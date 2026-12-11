@@ -16,7 +16,7 @@ from wf_stfm_optim.data import DataRecorder, StfmDataset, Trajectories, rollout
 from wf_stfm_optim.data.data_correction import NoCorrection, StateCorrector
 from wf_stfm_optim.data.dataset_noise import NoNoise, ObservationNoise
 from wf_stfm_optim.env.params import ParamSpace
-from wf_stfm_optim.env.stfm_simulator import StfmSimulator, true_inputs
+from wf_stfm_optim.env.stfm_simulator import StfmSimulator
 from wf_stfm_optim.optim.loss import output_scale
 from wf_stfm_optim.samplers.base import DayContext, Sampler, SeasonContext
 
@@ -60,6 +60,10 @@ class StfmEnv:
         self.crop_vars = list(dict.fromkeys(list(crop_vars) + self.input_vars + self.output_vars))
         self.weather_vars = list(weather_vars)
         self._out_idx = [self.crop_vars.index(v) for v in self.output_vars]
+        # What the env feeds its STFM (wf_gym.envs.stfm_inputs); true model inputs unless configured
+        self.input_provider = base.stfm_input_providers[forecast_name]
+        if self.input_provider.parametric and simulator.input_model is None:
+            raise ValueError("The env's input provider is parametric: build the StfmSimulator with input_model")
 
     @property
     def base(self):
@@ -75,7 +79,7 @@ class StfmEnv:
 
     def set_stfm_params(self, theta: np.ndarray) -> None:
         """Write one unit vector into the policy's STFM (all envs); takes effect from the next reset."""
-        self.space.apply(self.forecast_model, np.asarray(theta)[None], repeat=self.num_envs)
+        self.space.apply(self.forecast_model, np.asarray(theta)[None], repeat=self.num_envs, inputs=self.input_provider)
         self.forecast_model.reset()
 
     def _season(self, policy, particles) -> SeasonContext:
@@ -98,10 +102,17 @@ class StfmEnv:
             day_in_step=day_in_step,
             dates=np.asarray(dates),
             drv=drv,
-            inputs=true_inputs(base, self.input_vars),
+            inputs=self._fed_inputs(),
             applied=base._last_executed_amounts if day_in_step == 0 else None,
             base_env=base,
+            features=self.input_provider.last_features if self.input_provider.parametric else None,
+            prev_features=self.input_provider.last_prev_features if self.input_provider.parametric else None,
         )
+
+    def _fed_inputs(self) -> torch.Tensor:
+        """(E, Vin): what the env fed its STFM on the day just simulated."""
+        kin = self.base.stfm_inputs[self.forecast_name]
+        return torch.stack([kin[k] for k in self.input_vars], dim=-1)
 
     def _planning_pass(self, policy, years, sampler: Sampler, season: SeasonContext) -> torch.Tensor:
         """Run the season once, recording scores only. Returns (D, E)."""
@@ -141,7 +152,7 @@ class StfmEnv:
             plan = self._planning_pass(policy, years, sampler, season)
             _set_rng_state(rng)
 
-        recorder = DataRecorder(self.base, self.crop_vars, self.weather_vars)
+        recorder = DataRecorder(self.base, self.crop_vars, self.weather_vars, self.forecast_name)
         masks, values, day = [], [], [0]
         V = len(self.output_vars)
 
@@ -183,7 +194,7 @@ class StfmEnv:
         """Policy performance with STFM params ``theta`` plus STFM accuracy on the same seasons.
 
         ``forecast_rmse_*`` is the error of a season-long replay of the STFM (driven by the
-        true inputs, as in the env) against the true outputs, normalized by state range.
+        inputs the env fed it, true by default) against the true outputs, normalized by state range.
         """
         self.set_stfm_params(theta)
         scale = output_scale(self.output_vars, self.sim.device)

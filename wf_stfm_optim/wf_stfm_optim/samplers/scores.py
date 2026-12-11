@@ -40,7 +40,7 @@ class ParticleScore(Score):
         self.scale = output_scale(season.output_vars, season.base_env.device)
 
     def __call__(self, day: DayContext) -> torch.Tensor:
-        self.particles.step(day.dates, day.drv, day.inputs, day.applied)
+        self.particles.step(day.dates, day.drv, day.inputs, day.applied, day.features, day.prev_features)
         return self.compute(day)
 
     def compute(self, day: DayContext) -> torch.Tensor:
@@ -116,7 +116,7 @@ class DecisionDisagreement(ParticleScore):
     def compute(self, day):
         base, P, E = day.base_env, self.particles.P, self.season.num_envs
         obs = base._get_obs()  # (E, obs_dim), normalized if the env normalizes
-        f = self.particles.rollout_forecast(base, int(self.fcfg.len))  # (P, len, E, V)
+        f = self.particles.rollout_forecast(base, int(self.fcfg.len), self.season.forecast_name)  # (P, len, E, V)
         if self.fcfg.obs == "avg":
             block = f.mean(dim=1)  # (P, E, V)
         else:

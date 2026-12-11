@@ -38,7 +38,11 @@ OPTIMIZERS = {
     "bayesopt": ("BayesOpt", "#6a4ce2"),
     "claude": ("Claude (weight-space programming)", "#e11d48"),
 }
-METRICS = {"profit": "Seasonal Profit", "forecast_rmse_NAVAIL": "NAVAIL forecast RMSE", "param_error": "Parameter error"}
+METRICS = {
+    "profit": "Seasonal Profit",
+    "forecast_rmse_NAVAIL": "NAVAIL forecast RMSE",
+    "param_error": "Parameter error",
+}
 TEXT, GRID, ORACLE = "#1f1f1f", "#e5e5e5", "#a83a05"
 
 
@@ -67,7 +71,9 @@ def load_run(path: Path) -> dict:
 def optimizer_runs(name: str, lag: str, domain: str, partial: bool) -> list[dict]:
     d = ROOT / "_stfm_runs" / name / "random" / "reduced_vars" / lag / domain
     paths = sorted(d.iterdir()) if d.is_dir() else []
-    return [load_run(p) for p in paths if (p / "metrics.jsonl").exists() and ((p / "final_theta.npy").exists() or partial)]
+    return [
+        load_run(p) for p in paths if (p / "metrics.jsonl").exists() and ((p / "final_theta.npy").exists() or partial)
+    ]
 
 
 def curve(runs: list[dict], metric: str):
@@ -90,8 +96,9 @@ def oracle_profit(lag: str, domain: str) -> float | None:
 
 
 def figure(partial: bool) -> plt.Figure:
-    fig, axes = plt.subplots(len(METRICS), len(COMBOS), figsize=(4.2 * len(COMBOS), 2.7 * len(METRICS)), sharex=True,
-                             squeeze=False)
+    fig, axes = plt.subplots(
+        len(METRICS), len(COMBOS), figsize=(4.2 * len(COMBOS), 2.7 * len(METRICS)), sharex=True, squeeze=False
+    )
     counts = dict.fromkeys(OPTIMIZERS, 0)
     for c, (lag, domain) in enumerate(COMBOS):
         for name, (_, color) in OPTIMIZERS.items():
@@ -103,8 +110,15 @@ def figure(partial: bool) -> plt.Figure:
                     continue
                 xs, mean, lo, hi = cv
                 axes[r, c].fill_between(xs, lo, hi, color=color, alpha=0.10, linewidth=0, zorder=2)
-                axes[r, c].plot(xs, mean, color=color, linewidth=2.2 if name == "claude" else 1.6, marker="o",
-                                markersize=3, zorder=5 if name == "claude" else 4)
+                axes[r, c].plot(
+                    xs,
+                    mean,
+                    color=color,
+                    linewidth=2.2 if name == "claude" else 1.6,
+                    marker="o",
+                    markersize=3,
+                    zorder=5 if name == "claude" else 4,
+                )
         if (o := oracle_profit(lag, domain)) is not None:
             axes[0, c].axhline(o, color=ORACLE, linestyle=(0, (1, 2)), linewidth=1.4, zorder=3)
         for r, (metric, label) in enumerate(METRICS.items()):
@@ -126,8 +140,16 @@ def figure(partial: bool) -> plt.Figure:
     handles.append(Line2D([], [], color=ORACLE, ls=(0, (1, 2)), lw=1.4))
     labels.append("True FParams (profit)")
     fig.tight_layout(rect=(0, 0.06, 1, 1))
-    fig.legend(handles, labels, loc="lower center", ncol=len(labels), frameon=False, fontsize=9.5,
-               bbox_to_anchor=(0.5, -0.02), handlelength=2.6)
+    fig.legend(
+        handles,
+        labels,
+        loc="lower center",
+        ncol=len(labels),
+        frameon=False,
+        fontsize=9.5,
+        bbox_to_anchor=(0.5, -0.02),
+        handlelength=2.6,
+    )
     return fig
 
 

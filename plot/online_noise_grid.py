@@ -30,7 +30,7 @@ ROOT = Path(__file__).resolve().parents[1]
 RUNS = ROOT / "_stfm_runs" / "online_learning"
 FIGURES = ROOT / "plot" / "figures" / "online_learning"
 # Searched in order; the first experiment holding an arm wins (E3 reuses E2's random/fixed arms).
-EXPS = ["exp2", "exp3", "exp4", "exp4_addl", "screen"]
+EXPS = ["exp2", "exp3", "exp4", "screen"]
 CLAUDE_EXPS = ["exp3_claude"]
 LAGS = ["idaho_lag0", "idaho_lag7"]
 ARM_RE = re.compile(
@@ -146,8 +146,17 @@ def save(fig, out: Path) -> None:
 
 
 def legend_below(fig, handles, labels, ncol) -> None:
-    fig.legend(handles, labels, loc="lower center", ncol=ncol, frameon=False, fontsize=9.5,
-               bbox_to_anchor=(0.5, 0.0), handlelength=2.6)
+    fig.legend(
+        handles,
+        labels,
+        loc="lower center",
+        ncol=ncol,
+        frameon=False,
+        fontsize=9.5,
+        bbox_to_anchor=(0.5, 0.0),
+        handlelength=2.6,
+    )
+
 
 SLUGS = {("none", "random"): "random", ("none", "fixed"): "fixed", ("decision_disagreement", "budget_paced"): "dd"}
 BUDGET_RAMP = ["#9dc8f7", "#519ced", "#2370cd", "#0e3d7e"]  # light to dark = more samples
@@ -169,9 +178,10 @@ def figure(domain: str, strategy: tuple, arms: dict, metric: str, partial: bool)
         return None
     levels = [0.0] + sorted({k[3] for k in noisy})
     budgets = sorted({k[2] for k in noisy})
-    colors = dict(zip(budgets, BUDGET_RAMP[-len(budgets):] if len(budgets) < 3 else BUDGET_RAMP))
-    fig, axes = plt.subplots(len(LAGS), len(levels), figsize=(2.75 * len(levels) + 0.6, 2.6 * len(LAGS)),
-                             sharex=True, squeeze=False)
+    colors = dict(zip(budgets, BUDGET_RAMP[-len(budgets) :] if len(budgets) < 3 else BUDGET_RAMP))
+    fig, axes = plt.subplots(
+        len(LAGS), len(levels), figsize=(2.75 * len(levels) + 0.6, 2.6 * len(LAGS)), sharex=True, squeeze=False
+    )
     for r, lag in enumerate(LAGS):
         floor = load_runs(arms[lag].get((*FLOOR, 0.0)), partial)
         dense = load_runs(arms[lag].get((*DENSE, 0.0)), partial)
@@ -187,20 +197,34 @@ def figure(domain: str, strategy: tuple, arms: dict, metric: str, partial: bool)
             style_axis(ax, metric, "Years of data collected" if r == len(LAGS) - 1 else None, ylabel=c == 0)
             if r == 0:
                 ax.set_title(f"Noise std {n:g}" + (" (none)" if n == 0 else ""), fontsize=11, color=TEXT)
-        axes[r, -1].text(1.04, 0.5, lag_label(lag), transform=axes[r, -1].transAxes, rotation=-90, va="center",
-                         fontsize=10, color=TEXT)
+        axes[r, -1].text(
+            1.04,
+            0.5,
+            lag_label(lag),
+            transform=axes[r, -1].transAxes,
+            rotation=-90,
+            va="center",
+            fontsize=10,
+            color=TEXT,
+        )
         lims = [ax.get_ylim() for ax in axes[r]]
         for ax in axes[r]:
             ax.set_ylim(min(lo for lo, _ in lims), max(hi for _, hi in lims))
     handles = [Line2D([], [], color=colors[b], marker="o", markersize=3.5, lw=2) for b in budgets]
     labels = [f"{b} sample{'s' if b > 1 else ''}/season" for b in budgets]
-    handles += [Line2D([], [], color=REF, ls=(0, (5, 3)), lw=1.6), Line2D([], [], color="#1f1f1f", ls=(0, (1, 1.5)), lw=1.8)]
+    handles += [
+        Line2D([], [], color=REF, ls=(0, (5, 3)), lw=1.6),
+        Line2D([], [], color="#1f1f1f", ls=(0, (1, 1.5)), lw=1.8),
+    ]
     labels += ["No samples (stale STFM)", "Every day (250, no noise)"]
     if metric == "profit":
         handles.append(Line2D([], [], color=ORACLE, ls=(0, (1, 2)), lw=1.6))
         labels.append("True FParams")
-    fig.suptitle(f"{domain_label(domain)} ({domain}): {STRATEGIES[strategy][0]} sampling, budget x noise",
-                 fontsize=12, color=TEXT)
+    fig.suptitle(
+        f"{domain_label(domain)} ({domain}): {STRATEGIES[strategy][0]} sampling, budget x noise",
+        fontsize=12,
+        color=TEXT,
+    )
     fig.tight_layout(rect=(0, 0.12, 1, 0.96))
     legend_below(fig, handles, labels, ncol=4)
     return fig
@@ -210,8 +234,9 @@ def main() -> None:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--domain", default="all", help="Crop domain folder name (nitro_mod5, ...) or 'all'")
     p.add_argument("--strategy", nargs="*", choices=list(SLUGS.values()), default=list(SLUGS.values()))
-    p.add_argument("--metric", nargs="*", choices=["profit", "forecast_rmse_NAVAIL"],
-                   default=["profit", "forecast_rmse_NAVAIL"])
+    p.add_argument(
+        "--metric", nargs="*", choices=["profit", "forecast_rmse_NAVAIL"], default=["profit", "forecast_rmse_NAVAIL"]
+    )
     p.add_argument("--partial", action="store_true", help="Include runs that have not finished")
     args = p.parse_args()
     for domain in all_domains(EXPS) if args.domain == "all" else [args.domain]:

@@ -310,7 +310,7 @@ class SeasonVecEnv(VecEnv):
         out = []
         for ds in self.datasets:
             w = StfmDataset(self.stack.sim.input_vars, self.stack.sim.output_vars)
-            for traj in ds.trajs[-int(W):]:
+            for traj in ds.trajs[-int(W) :]:
                 w.add(traj)
             out.append(w)
         return out

@@ -116,7 +116,9 @@ def run_policy(
     )
 
 
-def run_day_policy(day_env, season_policy, day_policy, fields, episode: int, costs=None, estimator: str = "") -> EpisodeResult:
+def run_day_policy(
+    day_env, season_policy, day_policy, fields, episode: int, costs=None, estimator: str = ""
+) -> EpisodeResult:
     """Deployment with a learned within-season allocator: ``season_policy`` picks each season's
     budget from the season env, ``day_policy`` (``LearnedPolicy`` of a day-level run, or any
     callable env -> (E,) {0, 1}) decides each day."""
@@ -150,8 +152,17 @@ def run_day_policy(day_env, season_policy, day_policy, fields, episode: int, cos
     if any(x is None for x in rec["forecast_rmse"]):
         rec["forecast_rmse"] = None
     name = f"{season_policy.name}+{getattr(day_policy, 'name', 'day')}"
-    return EpisodeResult(policy=name, estimator=estimator, episode=int(episode), labels=list(fields.labels),
-                         phi0=phi0.tolist(), v_true=v_true, seconds=time.time() - t0, phase_seconds=phases, **rec)
+    return EpisodeResult(
+        policy=name,
+        estimator=estimator,
+        episode=int(episode),
+        labels=list(fields.labels),
+        phi0=phi0.tolist(),
+        v_true=v_true,
+        seconds=time.time() - t0,
+        phase_seconds=phases,
+        **rec,
+    )
 
 
 def summarize(results: list[dict], field_idx=None, costs=(0.0, 50.0, 200.0)) -> dict:

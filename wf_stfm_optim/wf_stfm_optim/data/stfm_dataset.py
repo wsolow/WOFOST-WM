@@ -32,6 +32,10 @@ class Trajectories:
     profits: np.ndarray | None = None  # (S, N) per-step profit (BaseEnv._get_profit)
     rewards: np.ndarray | None = None  # (S, N) legacy: training reward, only in files saved before profit
     actions_chosen: np.ndarray | None = None  # (S, N, 4)
+    # What the STFM was fed (the env's input provider), (D, N, Vin) in input_vars order. None = the true
+    # inputs in ``crop`` (files recorded before providers, or by gen_data).
+    stfm_inputs: np.ndarray | None = None
+    stfm_features: np.ndarray | None = None  # (D, N, F) parametric input-model features (option D)
     meta: dict = field(default_factory=dict)
 
     @property
@@ -47,6 +51,12 @@ class Trajectories:
         if missing:
             raise KeyError(f"Variables {missing} were not recorded (have {self.crop_vars})")
         return self.crop[:, :, [self.crop_vars.index(n) for n in names]]
+
+    def fed_inputs(self, input_vars: list[str]) -> np.ndarray:
+        """The inputs the STFM was stepped with, (D, N, Vin): ``stfm_inputs`` if recorded, else the true ones."""
+        if self.stfm_inputs is not None:
+            return self.stfm_inputs
+        return self.crop_values(input_vars)
 
     def truth(self) -> np.ndarray:
         """True (noise-free) STFM outputs, (D, N, Vout)."""
@@ -87,6 +97,12 @@ class Trajectories:
             profits=arrays.get("profits"),
             rewards=arrays.get("rewards"),
             actions_chosen=arrays.get("actions_chosen"),
+            stfm_inputs=(
+                None if arrays.get("stfm_inputs") is None else np.asarray(arrays["stfm_inputs"], dtype=np.float32)
+            ),
+            stfm_features=(
+                None if arrays.get("stfm_features") is None else np.asarray(arrays["stfm_features"], dtype=np.float32)
+            ),
             meta=dict(meta or {}),
         )
 
@@ -119,6 +135,13 @@ class StfmDataset:
         if traj.output_vars != self.output_vars:
             raise ValueError(f"Output variables {traj.output_vars} != dataset {self.output_vars}")
         traj.crop_values(self.input_vars)  # all STFM inputs must be recorded
+        D, N = traj.num_days, traj.num_seasons
+        if traj.stfm_inputs is not None and traj.stfm_inputs.shape != (D, N, len(self.input_vars)):
+            raise ValueError(
+                f"stfm_inputs {traj.stfm_inputs.shape} != (days, seasons, inputs) {(D, N, len(self.input_vars))}"
+            )
+        if traj.stfm_features is not None and traj.stfm_features.shape[:2] != (D, N):
+            raise ValueError(f"stfm_features {traj.stfm_features.shape} do not match (days, seasons) {(D, N)}")
         if self.trajs:
             ref = self.trajs[0]
             if traj.num_days != ref.num_days or not np.array_equal(traj.step_start, ref.step_start):
@@ -146,7 +169,7 @@ class StfmDataset:
             ref = self.trajs[0]
             self._stacked = {
                 "device": str(device),
-                "inputs": T(cat([t.crop_values(self.input_vars) for t in self.trajs])),
+                "inputs": T(cat([t.fed_inputs(self.input_vars) for t in self.trajs])),
                 "weather": T(cat([t.weather for t in self.trajs])),
                 "weather_vars": ref.weather_vars,
                 "actions": T(cat([t.actions_applied for t in self.trajs])),
@@ -156,6 +179,10 @@ class StfmDataset:
                 "truth": T(cat([t.truth() for t in self.trajs])),
                 "mask": torch.as_tensor(cat([t.obs_mask for t in self.trajs]), device=device),
             }
+            if any(t.stfm_features is not None for t in self.trajs):
+                if not all(t.stfm_features is not None for t in self.trajs):
+                    raise ValueError("Some trajectories lack the input model's features (stfm_features)")
+                self._stacked["features"] = T(cat([t.stfm_features for t in self.trajs]))
         return self._stacked
 
     def save(self, path: str) -> None:
@@ -181,7 +208,15 @@ class StfmDataset:
             obs_values=cat("obs_values"),
             output_vars=np.array(self.output_vars),
             meta=np.array(json.dumps({"num_batches": len(self.trajs)})),
+            **self._provider_arrays(),
         )
+
+    def _provider_arrays(self) -> dict:
+        """``stfm_inputs`` (always: true inputs where none were recorded) and ``stfm_features`` (if all have them)."""
+        out = {"stfm_inputs": np.concatenate([t.fed_inputs(self.input_vars) for t in self.trajs], axis=1)}
+        if all(t.stfm_features is not None for t in self.trajs):
+            out["stfm_features"] = np.concatenate([t.stfm_features for t in self.trajs], axis=1)
+        return out
 
 
 def load_npz(path: str, output_vars) -> list[Trajectories]:
@@ -204,6 +239,8 @@ def load_npz(path: str, output_vars) -> list[Trajectories]:
             "actions_chosen",
             "obs_mask",
             "obs_values",
+            "stfm_inputs",
+            "stfm_features",
         )
         if k in d.files
     ]

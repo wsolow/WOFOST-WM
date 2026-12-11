@@ -34,7 +34,7 @@ ROOT = Path(__file__).resolve().parents[1]
 RUNS = ROOT / "_stfm_runs" / "online_learning"
 FIGURES = ROOT / "plot" / "figures" / "online_learning"
 # Searched in order; the first experiment holding an arm wins (E3 reuses E2's random/fixed arms).
-EXPS = ["exp2", "exp3", "exp4", "exp4_addl", "screen"]
+EXPS = ["exp2", "exp3", "exp4", "screen"]
 CLAUDE_EXPS = ["exp3_claude"]
 LAGS = ["idaho_lag0", "idaho_lag7"]
 ARM_RE = re.compile(
@@ -150,8 +150,12 @@ def figure(domain: str, metric: str, exps, partial: bool) -> plt.Figure | None:
     if not budgets:
         return None
     fig, axes = plt.subplots(
-        len(LAGS), len(budgets), figsize=(2.55 * len(budgets) + 0.6, 2.7 * len(LAGS)), sharex=True,
-        sharey="row", squeeze=False,
+        len(LAGS),
+        len(budgets),
+        figsize=(2.55 * len(budgets) + 0.6, 2.7 * len(LAGS)),
+        sharex=True,
+        sharey="row",
+        squeeze=False,
     )
     for r, lag in enumerate(LAGS):
         floor = curve(load_runs(arms[lag].get((*FLOOR, 0.0)), partial), metric)
@@ -173,8 +177,16 @@ def figure(domain: str, metric: str, exps, partial: bool) -> plt.Figure | None:
             style_axis(ax, metric, "Years of data" if r == len(LAGS) - 1 else None, ylabel=c == 0)
             if r == 0:
                 ax.set_title(f"{b} sample{'s' if b > 1 else ''}/season", fontsize=10.5, color=TEXT)
-        axes[r, -1].text(1.04, 0.5, lag_label(lag), transform=axes[r, -1].transAxes, rotation=-90, va="center",
-                         fontsize=10, color=TEXT)
+        axes[r, -1].text(
+            1.04,
+            0.5,
+            lag_label(lag),
+            transform=axes[r, -1].transAxes,
+            rotation=-90,
+            va="center",
+            fontsize=10,
+            color=TEXT,
+        )
     handles = [Line2D([], [], color=STRATEGIES[s][1], ls=STRATEGIES[s][2], lw=2) for s in strategies]
     labels = [STRATEGIES[s][0] for s in strategies]
     handles.append(Line2D([], [], color=REF, ls=(0, (5, 3)), lw=1.4))
@@ -184,8 +196,16 @@ def figure(domain: str, metric: str, exps, partial: bool) -> plt.Figure | None:
         labels.append("True FParams")
     fig.suptitle(f"{domain_label(domain)} ({domain}): learning curves by sampling strategy", fontsize=12, color=TEXT)
     fig.tight_layout(rect=(0, 0.1, 1, 0.97))
-    fig.legend(handles, labels, loc="lower center", ncol=min(4, len(labels)), frameon=False, fontsize=9.5,
-               bbox_to_anchor=(0.5, 0.0), handlelength=2.6)
+    fig.legend(
+        handles,
+        labels,
+        loc="lower center",
+        ncol=min(4, len(labels)),
+        frameon=False,
+        fontsize=9.5,
+        bbox_to_anchor=(0.5, 0.0),
+        handlelength=2.6,
+    )
     return fig
 
 
@@ -204,8 +224,11 @@ def main() -> None:
         if fig is None:
             print(f"No noise-free sampling runs for {domain}")
             continue
-        out = (FIGURES / "claude" / f"{domain}_sampling_curves_{tag}.png" if args.include_claude
-               else FIGURES / domain / f"sampling_curves_{tag}.png")
+        out = (
+            FIGURES / "claude" / f"{domain}_sampling_curves_{tag}.png"
+            if args.include_claude
+            else FIGURES / domain / f"sampling_curves_{tag}.png"
+        )
         out.parent.mkdir(parents=True, exist_ok=True)
         fig.savefig(out, dpi=200, bbox_inches="tight")
         plt.close(fig)

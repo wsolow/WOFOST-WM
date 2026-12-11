@@ -1,0 +1,7 @@
+# Bounds for the uptake-model input parameters (option D, wf_gym/envs/stfm_inputs/uptake_model.py),
+# merged with the STFM's bounds file when inputs.name=uptake_model.
+# Season N uptake ranges from ~6 (nitro_mod5) to ~190 (default domain, wet years); the GDD timing is
+# stable across seasons (fit: G50 ~ 820, W ~ 115 on the default-domain training years).
+UPT_NTOT: [1.0, 300.0]
+UPT_G50: [500.0, 1300.0]
+UPT_W: [30.0, 300.0]

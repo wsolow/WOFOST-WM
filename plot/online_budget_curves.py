@@ -30,7 +30,7 @@ ROOT = Path(__file__).resolve().parents[1]
 RUNS = ROOT / "_stfm_runs" / "online_learning"
 FIGURES = ROOT / "plot" / "figures" / "online_learning"
 # Searched in order; the first experiment holding an arm wins (E3 reuses E2's random/fixed arms).
-EXPS = ["exp2", "exp3", "exp4", "exp4_addl", "screen"]
+EXPS = ["exp2", "exp3", "exp4", "screen"]
 CLAUDE_EXPS = ["exp3_claude"]
 LAGS = ["idaho_lag0", "idaho_lag7"]
 ARM_RE = re.compile(
@@ -146,8 +146,17 @@ def save(fig, out: Path) -> None:
 
 
 def legend_below(fig, handles, labels, ncol) -> None:
-    fig.legend(handles, labels, loc="lower center", ncol=ncol, frameon=False, fontsize=9.5,
-               bbox_to_anchor=(0.5, 0.0), handlelength=2.6)
+    fig.legend(
+        handles,
+        labels,
+        loc="lower center",
+        ncol=ncol,
+        frameon=False,
+        fontsize=9.5,
+        bbox_to_anchor=(0.5, 0.0),
+        handlelength=2.6,
+    )
+
 
 BUDGET_RAMP = ["#9dc8f7", "#519ced", "#2370cd", "#0e3d7e"]  # light to dark = more samples
 ALLOCATORS = [("fixed", "Fixed interval"), ("random", "Random")]
@@ -165,8 +174,9 @@ def draw(ax, runs, metric, color, ls="-", marker="o", lw=2.0, z=4) -> None:
 
 def figure(combos, metric: str, exps, partial: bool) -> plt.Figure:
     arms = {c: find_arms(*c, exps) for c in combos}
-    budgets = sorted({k[2] for a in arms.values() for k in a if k[1] in ("fixed", "random") and 0 < k[2] < 250
-                      and k[3] == 0})
+    budgets = sorted(
+        {k[2] for a in arms.values() for k in a if k[1] in ("fixed", "random") and 0 < k[2] < 250 and k[3] == 0}
+    )
     colors = dict(zip(budgets, BUDGET_RAMP))
     fig, axes = plt.subplots(len(combos), 2, figsize=(9.6, 2.6 * len(combos)), sharex=True, squeeze=False)
     for r, (lag, domain) in enumerate(combos):
@@ -185,21 +195,40 @@ def figure(combos, metric: str, exps, partial: bool) -> plt.Figure:
             if r == 0:
                 ax.set_title(title, fontsize=11, color=TEXT)
             if c == 1:
-                ax.text(1.02, 0.5, f"{lag_label(lag)}, {domain_label(domain)}", transform=ax.transAxes,
-                        rotation=-90, va="center", fontsize=10, color=TEXT)
+                ax.text(
+                    1.02,
+                    0.5,
+                    f"{lag_label(lag)}, {domain_label(domain)}",
+                    transform=ax.transAxes,
+                    rotation=-90,
+                    va="center",
+                    fontsize=10,
+                    color=TEXT,
+                )
         lims = [axes[r, c].get_ylim() for c in range(2)]
         for c in range(2):
             axes[r, c].set_ylim(min(lo for lo, _ in lims), max(hi for _, hi in lims))
     handles = [Line2D([], [], color=colors[b], marker="o", markersize=3.5, lw=2) for b in budgets]
     labels = [f"{b} samples/season" for b in budgets]
-    handles += [Line2D([], [], color=REF, ls=(0, (5, 3)), lw=1.6), Line2D([], [], color="#1f1f1f", ls=(0, (1, 1.5)), lw=1.8)]
+    handles += [
+        Line2D([], [], color=REF, ls=(0, (5, 3)), lw=1.6),
+        Line2D([], [], color="#1f1f1f", ls=(0, (1, 1.5)), lw=1.8),
+    ]
     labels += ["No samples (stale STFM)", "Every day (250)"]
     if metric == "profit":
         handles.append(Line2D([], [], color=ORACLE, ls=(0, (1, 2)), lw=1.6))
         labels.append("True FParams")
     fig.tight_layout(rect=(0, 0.06, 1, 1))
-    fig.legend(handles, labels, loc="lower center", ncol=4, frameon=False, fontsize=9.5, bbox_to_anchor=(0.5, -0.02),
-               handlelength=2.6)
+    fig.legend(
+        handles,
+        labels,
+        loc="lower center",
+        ncol=4,
+        frameon=False,
+        fontsize=9.5,
+        bbox_to_anchor=(0.5, -0.02),
+        handlelength=2.6,
+    )
     return fig
 
 

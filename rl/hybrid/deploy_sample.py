@@ -67,9 +67,15 @@ def main() -> None:
     n_years = int(hi) - int(lo) + 1
     potential = "regret" if args.regret else "param_error"
     M = int(probe.reward.phi_years) if args.regret else 0
-    base = [f"season.train_years=[{lo},{hi}]", f"season.seed={args.seed}", "season.year_order=chronological",
-            f"season.K={n_years - M}", f"reward.potential={potential}", f"season.drift_std={args.drift}",
-            "features.rhat=false"]
+    base = [
+        f"season.train_years=[{lo},{hi}]",
+        f"season.seed={args.seed}",
+        "season.year_order=chronological",
+        f"season.K={n_years - M}",
+        f"reward.potential={potential}",
+        f"season.drift_std={args.drift}",
+        "features.rhat=false",
+    ]
     learned = [p.split(":")[1] for p in args.policies if p.startswith("learned:")]
     if args.allocator:
         learned.append(args.allocator.split(":")[1])
@@ -79,7 +85,9 @@ def main() -> None:
     out = Path(args.out or f"_stfm_rl_runs/deploy_sample/{datetime.now():%Y%m%d_%H%M%S}")
     out.mkdir(parents=True, exist_ok=True)
 
-    probe_stack = build_stack(args.log_dir, load_config(args.config, overrides + ["season.num_fields=1"]), 1, args.device)
+    probe_stack = build_stack(
+        args.log_dir, load_config(args.config, overrides + ["season.num_fields=1"]), 1, args.device
+    )
     fields = probe_stack.heldout
     del probe_stack
     E = len(fields)
@@ -92,8 +100,11 @@ def main() -> None:
     else:
         env = SeasonVecEnv(stack, cfg, gamma=1.0, fields=fields, costs=costs)
     K = int(cfg.season.K)
-    print(f"[INFO][DEPLOY] {E} fields {list(fields.labels)}, {K} consecutive seasons from {lo}, potential {potential}, "
-          f"drift {args.drift}, window {cfg.season.data_window}, allocator {args.allocator or cfg.sampler.allocator}", flush=True)
+    print(
+        f"[INFO][DEPLOY] {E} fields {list(fields.labels)}, {K} consecutive seasons from {lo}, potential {potential}, "
+        f"drift {args.drift}, window {cfg.season.data_window}, allocator {args.allocator or cfg.sampler.allocator}",
+        flush=True,
+    )
     (out / "config.json").write_text(json.dumps({"args": vars(args), "overrides": base + overrides}, indent=1))
 
     results = {}
@@ -110,9 +121,12 @@ def main() -> None:
             f.write(json.dumps(r) + "\n")
             f.flush()
             s = summarize([r])
-            print(f"[INFO][DEPLOY] {r['policy']:>12s}: samples/season {s['samples_per_season']:5.1f}  profit/season "
-                  f"{s['online_profit_per_season']:8.1f}  net@{args.cost:g} {s['net_per_season'].get(f'{args.cost:g}', float('nan')):8.1f}  "
-                  f"param err (last) {s['param_error_by_season'][-1]:.3f}  ({r['seconds']:.0f}s)", flush=True)
+            print(
+                f"[INFO][DEPLOY] {r['policy']:>12s}: samples/season {s['samples_per_season']:5.1f}  profit/season "
+                f"{s['online_profit_per_season']:8.1f}  net@{args.cost:g} {s['net_per_season'].get(f'{args.cost:g}', float('nan')):8.1f}  "
+                f"param err (last) {s['param_error_by_season'][-1]:.3f}  ({r['seconds']:.0f}s)",
+                flush=True,
+            )
 
     summary = {name: summarize([r], costs=(0.0, args.cost)) for name, r in results.items()}
     (out / "summary.json").write_text(json.dumps(summary, indent=1))
@@ -123,8 +137,15 @@ def main() -> None:
         for i, (name, r) in enumerate(results.items()):
             profit = np.asarray(r["online_profit"])[:, j]
             samples = np.asarray(r["samples"])[:, j]
-            ax.plot(r["years"], np.cumsum(profit - args.cost * samples), "-o", ms=4, lw=2,
-                    color=COLORS[i % len(COLORS)], label=name)
+            ax.plot(
+                r["years"],
+                np.cumsum(profit - args.cost * samples),
+                "-o",
+                ms=4,
+                lw=2,
+                color=COLORS[i % len(COLORS)],
+                label=name,
+            )
         ax.set_title(fields.labels[j], fontsize=10)
         ax.set_xlabel("Year")
         ax.grid(True, color="#e5e5e5")

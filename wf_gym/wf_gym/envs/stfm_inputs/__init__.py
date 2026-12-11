@@ -22,7 +22,7 @@ PROVIDERS = {cls.name: cls for cls in (TrueInputs, NoisyInputs, ClimatologyInput
 def build_input_provider(inputs_cfg, input_vars, num_envs: int, device) -> InputProvider:
     """``inputs_cfg``: the ``FConfig.<name>.inputs`` mapping (or None)."""
     cfg = dict(inputs_cfg or {})
-    name = str(cfg.pop("name", "true"))
+    name = str(cfg.pop("name", "true")).lower()  # yaml / dotlist turn a bare `true` into a bool
     if name not in PROVIDERS:
         raise ValueError(f"Unknown STFM input provider {name!r}; expected one of {sorted(PROVIDERS)}")
     return PROVIDERS[name](cfg, input_vars, num_envs, device)

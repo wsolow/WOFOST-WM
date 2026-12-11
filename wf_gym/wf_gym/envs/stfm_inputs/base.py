@@ -53,6 +53,7 @@ class InputProvider:
     feature_names: tuple[str, ...] = ()
     param_defaults: dict[str, float] = {}
     last_features: torch.Tensor | None = None  # (E, F) features of the last simulated day (parametric providers)
+    last_prev_features: torch.Tensor | None = None  # (E, F) the features of the day before
 
     def __init__(self, cfg: dict, input_vars: Sequence[str], num_envs: int, device):
         self.cfg = dict(cfg or {})
@@ -60,8 +61,7 @@ class InputProvider:
         self.num_envs = num_envs
         self.device = device
         self.params = {
-            k: torch.full((num_envs,), float(self.cfg.get(k, v)), device=device)
-            for k, v in self.param_defaults.items()
+            k: torch.full((num_envs,), float(self.cfg.get(k, v)), device=device) for k, v in self.param_defaults.items()
         }
 
     # ----------------------------------------------------------------- properties
@@ -103,6 +103,7 @@ class InputProvider:
         if feats is None:
             return to_tensordict(base, self.input_vars)
         self.last_features = feats[0]
+        self.last_prev_features = feats[1]
         return to_tensordict(self.apply(base, feats[0], feats[1], self.params), self.input_vars)
 
     # ----------------------------------------------------------------- the rollout

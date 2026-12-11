@@ -82,7 +82,10 @@ class StfmLoop:
     def _param_error(self, theta) -> float:
         if self.theta_true is None:
             return float("nan")
-        return float(np.sqrt(np.mean((np.asarray(theta) - self.theta_true) ** 2)))
+        diff = np.asarray(theta) - self.theta_true
+        if np.isnan(self.theta_true).any():  # input-model coordinates (option D) have no true value
+            return float(np.sqrt(np.nanmean(diff**2)))
+        return float(np.sqrt(np.mean(diff**2)))
 
     def _online_years(self) -> list[int]:
         lo, hi = self.online.base.year_range

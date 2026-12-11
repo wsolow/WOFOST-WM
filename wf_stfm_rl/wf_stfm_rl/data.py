@@ -9,7 +9,7 @@ import numpy as np
 from wf_stfm_optim.data import Trajectories
 
 # Arrays laid out (D, N, ...) / (N, ...) / (S, N, ...)
-_DAY_MAJOR = ("crop", "weather", "actions_applied", "dates", "obs_mask", "obs_values")
+_DAY_MAJOR = ("crop", "weather", "actions_applied", "dates", "obs_mask", "obs_values", "stfm_inputs", "stfm_features")
 _SEASON_MAJOR = ("years", "init_crop")
 _STEP_MAJOR = ("profits", "rewards", "actions_chosen")
 

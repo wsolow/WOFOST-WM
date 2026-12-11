@@ -38,9 +38,11 @@ class DayContext:
     day_in_step: int
     dates: np.ndarray  # (E,) datetime64
     drv: object  # weather drivers for the day, (E,) tensors
-    inputs: torch.Tensor  # (E, Vin) true-model STFM inputs after the day
+    inputs: torch.Tensor  # (E, Vin) what the env fed the STFM that day (true model inputs by default)
     applied: torch.Tensor | None  # (E, 4) executed amounts on step-start days, else None
     base_env: object
+    features: torch.Tensor | None = None  # (E, F) parametric input-model features (option D), else None
+    prev_features: torch.Tensor | None = None  # (E, F) the features of the day before
 
 
 class Score:

@@ -23,8 +23,15 @@ from wf_stfm_rl import load_config
 from wf_stfm_rl.env.day_env import DayVecEnv
 from wf_stfm_rl.env.season_env import SeasonVecEnv
 
-SHORT = ["season.K=2", "reward.potential=param_error", "features.rhat=false", "optim.iters=5", "optim.n_starts=2",
-         "sampler.score=policy_divergence", "sampler.allocator=budget_paced"]
+SHORT = [
+    "season.K=2",
+    "reward.potential=param_error",
+    "features.rhat=false",
+    "optim.iters=5",
+    "optim.n_starts=2",
+    "sampler.score=policy_divergence",
+    "sampler.allocator=budget_paced",
+]
 
 
 def main() -> int:
@@ -48,9 +55,15 @@ def main() -> int:
     ref = []
     for _ in range(K):
         _, r, _, ex = season_env.step(torch.tensor([[choices.index(int(b))] for b in budgets]))
-        ref.append({"mask": [ds.trajs[-1].obs_mask.copy() for ds in season_env.datasets],
-                    "values": [ds.trajs[-1].obs_values.copy() for ds in season_env.datasets],
-                    "season": ex["season"], "reward": r.numpy(), "theta": season_env.theta_hat.copy()})
+        ref.append(
+            {
+                "mask": [ds.trajs[-1].obs_mask.copy() for ds in season_env.datasets],
+                "values": [ds.trajs[-1].obs_values.copy() for ds in season_env.datasets],
+                "season": ex["season"],
+                "reward": r.numpy(),
+                "theta": season_env.theta_hat.copy(),
+            }
+        )
     del season_env
 
     day_env = DayVecEnv(stack, cfg, 0.95, budget_fn=lambda env: budgets, fields=fields, costs=costs)
@@ -77,9 +90,12 @@ def main() -> int:
         day_masks = np.stack(masks)
         mask_ok = all(np.array_equal(day_masks[:, e], ref[k]["mask"][e][:, 0]) for e in range(E))
         reward_ok = np.allclose(day_r, ref[k]["reward"], atol=1e-5)
-        print(f"[{'OK' if same_samples and same_phi and same_theta and mask_ok and reward_ok else 'FAIL'}][M5] season {k}: "
-              f"samples {s['samples']} vs {rs['samples']}; masks {mask_ok}; phi {same_phi}; theta {same_theta}; "
-              f"reward day-sum {np.round(day_r, 4).tolist()} vs {np.round(ref[k]['reward'], 4).tolist()}", flush=True)
+        print(
+            f"[{'OK' if same_samples and same_phi and same_theta and mask_ok and reward_ok else 'FAIL'}][M5] season {k}: "
+            f"samples {s['samples']} vs {rs['samples']}; masks {mask_ok}; phi {same_phi}; theta {same_theta}; "
+            f"reward day-sum {np.round(day_r, 4).tolist()} vs {np.round(ref[k]['reward'], 4).tolist()}",
+            flush=True,
+        )
         ok &= same_samples and same_phi and same_theta and mask_ok and reward_ok
     print("[OK][M5] day env reproduces the season env" if ok else "[FAIL][M5] parity broken")
     return 0 if ok else 1

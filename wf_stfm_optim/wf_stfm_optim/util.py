@@ -106,12 +106,31 @@ class LoopCfg:
 
 
 @dataclass
+class InputsCfg:
+    """What the env feeds the policy's STFM (``wf_gym.envs.stfm_inputs``). ``name: true`` leaves the env
+    config untouched. Fields left at None are not passed on (the provider's defaults apply)."""
+
+    name: str = "true"  # true | noisy (A) | climatology (B) | uptake_model (D)
+    vars: list[str] | None = None  # noisy / climatology: which inputs (default: all)
+    bias_std: float | None = None  # noisy: per-season log bias std (0.2)
+    std: float | None = None  # noisy: AR(1) log noise std (0.1)
+    rho: float | None = None  # noisy: AR(1) correlation (0.9)
+    seed: int | None = None  # noisy: default loop.seed
+    # climatology: table; default _stfm_runs/_inputs/<lag>/<policy>/climatology.npz (rl/stfm/make_input_climatology.py)
+    path: str | None = None
+    params_path: str | None = None  # uptake_model: fitted defaults; default .../uptake_model.yaml next to the table
+    tbase: float | None = None  # uptake_model: GDD base temperature (0)
+    bounds_file: str | None = None  # uptake_model: default _config/_stfm_optim_config/bounds/uptake_model.yaml
+
+
+@dataclass
 class StfmConfig:
     params: ParamCfg = field(default_factory=ParamCfg)
     optim: OptimCfg = field(default_factory=OptimCfg)
     sampler: SamplerCfg = field(default_factory=SamplerCfg)
     noise: NoiseCfg = field(default_factory=NoiseCfg)
     loop: LoopCfg = field(default_factory=LoopCfg)
+    inputs: InputsCfg = field(default_factory=InputsCfg)
     agent: AgentCfg = field(default_factory=AgentCfg)
 
 

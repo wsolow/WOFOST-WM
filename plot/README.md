@@ -28,6 +28,7 @@ imports between scripts). Every figure goes under `plot/figures/`. Regenerate ev
 | `online_noise_grid.py` | E4: samples x noise across years (one line per budget), per strategy -> `<domain>/noise_grid_<strategy>_*.png` |
 | `online_noise_summary.py` | E4: summary metrics vs noise std per strategy -> `<domain>/noise_summary_b<B>.png` |
 | `online_noise_curves.py` | E4: learning curves per noise level per strategy -> `<domain>/noise_curves_b<B>.png` |
+| `online_inputs_curves.py` | what the STFM is fed (true, A noisy, B climatology, D uptake model): learning curves -> `figures/online_learning/inputs/curves_*.png` |
 | `online_claude_vs_optimizers.py` | Claude as optimizer vs Adam/CMA-ES/BayesOpt -> `figures/online_learning/claude/claude_vs_optimizers.png` |
 
 The `online_*` scripts take `--domain <name>|all` and find the available arms (strategy, budget, noise) from the run
@@ -51,6 +52,7 @@ figures/
       noise_grid_{random,fixed,dd}_{profit,rmse}.png   E4 (domains with noise runs)
       noise_summary_b<budget>.png
       noise_curves_b<budget>.png
+    inputs/                                       STFM input providers (inputs.txt)
     claude/                                       Claude-bridge experiments
 ```
 

@@ -58,7 +58,12 @@ def load(path, metric="profit"):
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--json", help="domain_eval.json written by rl.eval.eval_new_domain.")
-    p.add_argument("--out", "-o", default=None, help="Output figure (default: plot/figures/bars/domain_eval_<lag>_<json name>_<metric>.png).")
+    p.add_argument(
+        "--out",
+        "-o",
+        default=None,
+        help="Output figure (default: plot/figures/bars/domain_eval_<lag>_<json name>_<metric>.png).",
+    )
     p.add_argument(
         "--labels",
         nargs="+",

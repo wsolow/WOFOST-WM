@@ -90,8 +90,9 @@ def season_days(stfm_env, policy, years: Sequence[int], score, particles=None, n
         "profits": np.stack(profits),
         "actions_chosen": np.stack(actions_chosen),
     }
-    return Trajectories.from_arrays(arrays, stfm_env.crop_vars, stfm_env.weather_vars, years, stfm_env.output_vars,
-                                    {"planned_oracle": False})
+    return Trajectories.from_arrays(
+        arrays, stfm_env.crop_vars, stfm_env.weather_vars, years, stfm_env.output_vars, {"planned_oracle": False}
+    )
 
 
 class DayVecEnv(VecEnv):

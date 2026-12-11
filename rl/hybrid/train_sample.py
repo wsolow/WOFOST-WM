@@ -41,8 +41,11 @@ from wf_stfm_rl.env.season_env import SeasonVecEnv
 def parse_args():
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     p.add_argument("--config", default="_config/_stfm_rl_config/default.yaml", help="wf_stfm_rl config")
-    p.add_argument("--rl_config", default=None,
-                   help="rsl_rl train_cfg yaml (default: sample_rsl_config.yaml / sample_day_rsl_config.yaml)")
+    p.add_argument(
+        "--rl_config",
+        default=None,
+        help="rsl_rl train_cfg yaml (default: sample_rsl_config.yaml / sample_day_rsl_config.yaml)",
+    )
     p.add_argument("--control_log_dir", default=DEFAULT_LOG_DIR, help="frozen control policy run (with its STFM)")
     p.add_argument("--checkpoint", default=None, help="control policy checkpoint (default: the run's best)")
     p.add_argument("--log_dir", default="_stfm_rl_runs/train_sample")
@@ -50,10 +53,17 @@ def parse_args():
     p.add_argument("--device", default="cpu", help="device of the season env (STFM, crop model)")
     p.add_argument("--rl_device", default=None, help="device of the PPO networks (default: --device)")
     p.add_argument("--iterations", type=int, default=None, help="default: runner.max_iterations")
-    p.add_argument("--level", choices=["season", "day"], default="season",
-                   help="season: budget policy (SeasonVecEnv); day: within-season allocator (DayVecEnv)")
-    p.add_argument("--season_policy", default=None,
-                   help="day level: season budgets from this eval policy (e.g. fixed5, learned:<run>); default random")
+    p.add_argument(
+        "--level",
+        choices=["season", "day"],
+        default="season",
+        help="season: budget policy (SeasonVecEnv); day: within-season allocator (DayVecEnv)",
+    )
+    p.add_argument(
+        "--season_policy",
+        default=None,
+        help="day level: season budgets from this eval policy (e.g. fixed5, learned:<run>); default random",
+    )
     p.add_argument("--gpu_mem_fraction", type=float, default=None, help="cap this process's CUDA memory (shared GPUs)")
     args, overrides = p.parse_known_args()
     if args.rl_config is None:

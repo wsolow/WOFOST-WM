@@ -38,6 +38,7 @@ def find_runs(directory):
             runs.append(os.path.join(root, "metrics.jsonl"))
     return sorted(runs)
 
+
 METRICS = ("fit_loss", "param_error")
 TITLES = {"fit_loss": "Fit loss", "param_error": "Parameter error"}
 
@@ -91,7 +92,9 @@ def main():
     p.add_argument(
         "--dirs", nargs="+", required=True, help="One or more parent directories; one line is plotted per directory."
     )
-    p.add_argument("--out", "-o", default="plot/figures/stfm_optim/fit_vs_years.png", help="Output filename for the figure.")
+    p.add_argument(
+        "--out", "-o", default="plot/figures/stfm_optim/fit_vs_years.png", help="Output filename for the figure."
+    )
     p.add_argument("--labels", nargs="+", default=None, help="Legend labels, one per directory (default: dir path).")
     p.add_argument(
         "--min_runs", type=int, default=1, help="Only plot points that at least this many runs have reached."

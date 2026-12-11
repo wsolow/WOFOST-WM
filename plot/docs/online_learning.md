@@ -184,3 +184,41 @@ Plot with `_exp_config/stfm/plot/plot_all.sh online`. Figures go to `plot/figure
 | `noise_grid_<random,fixed,dd>_profit.png`, `..._rmse.png` | Samples × noise across years, laid out like `budget/curves_profit.png`: rows = delay, columns = noise std, one line per budget |
 | `noise_summary_b<budget>.png` | Mean profit, final profit and final RMSE vs noise std, per strategy |
 | `noise_curves_b<budget>.png` | Learning curves per noise level, one line per strategy |
+
+## What the STFM is fed (inputs.txt)
+
+The policy's STFM is driven by an input provider (`wf_gym/wf_gym/envs/stfm_inputs/`, selected by
+`inputs.name`): `true` (default, the original behaviour), `noisy` (A: seeded per-season bias + AR(1)
+multiplicative noise), `climatology` (B: default-domain mean inputs by season day) and `uptake_model`
+(D: RNUPTAKE from a logistic GDD curve whose 3 parameters are fitted with the FParams). Tables for B/D:
+`rl/stfm/make_input_climatology.py` -> `_stfm_runs/_inputs/<lag>/<policy>/`. Runs: random sampling, budgets 1
+and 3, nitro_mod5/7/9 (+ nitro_mod8, screened as a third domain), both delays (`inputs.txt`, 96 runs); figure `figures/online_learning/inputs/curves_*.png`.
+
+Results (mean profit over years 1-10 as % of the true-FParams/true-input policy):
+
+| | true | A noisy | B climatology | D uptake model |
+|---|---|---|---|---|
+| nitro_mod5 lag0, b1 / b3 | 84 / 89 | 77 / 81 | 73 / 75 | 68 / 75 |
+| nitro_mod5 lag7, b1 / b3 | 98 / 94 | 98 / 88 | 69 / 70 | 77 / 81 |
+| nitro_mod9 lag0, b1 / b3 | 75 / 78 | 75 / 76 | 75 / 77 | 67 / 77 |
+| nitro_mod9 lag7, b1 / b3 | 94 / 93 | 89 / 90 | 69 / 72 | 62 / 80 |
+| nitro_mod7 lag0, b1 / b3 | 81 / 86 | 78 / 73 | 74 / 75 | 65 / 78 |
+| nitro_mod7 lag7, b1 / b3 | 89 / 90 | 87 / 91 | 71 / 76 | 59 / 75 |
+| nitro_mod8 lag0, b1 / b3 | 88 / 93 | 86 / 83 | 72 / 76 | 69 / 80 |
+| nitro_mod8 lag7, b1 / b3 | 99 / 96 | 97 / 94 | 71 / 74 | 75 / 80 |
+
+nitro_mod7 was chosen as the third figure domain: it repeats the nitro_mod5/9 pattern at both delays.
+nitro_mod8 does too at lag0, but at lag7 its stale STFM starts within 10% of the oracle and true inputs reach it after one season (little learning headroom).
+
+* With B and D the stale STFM no longer sees the shifted domain's uptake, so year 0 is far better than with
+  true inputs (lag0 nitro_mod5: 3561 / 4161 vs 204), but learning is nearly flat: one season's samples no longer
+  pin the N balance, and profit plateaus at 70-80% of the oracle within 10 years at 1-3 samples per season.
+* D is the least stable (dips at lag0 nitro_mod9 b1 and lag7 nitro_mod9 b1): its uptake parameters are weakly
+  identified by a few NAVAIL samples. A behaves like true inputs, slightly worse.
+* Part of the gap is the policy: in the default domain at 0 samples, B costs 18-30% and D 13-19% of profit (A 0-5%),
+  because the policies were trained on true-input forecasts. Retraining with a provider (`FConfig.<name>.inputs`)
+  would separate the two effects.
+
+Caveat: `BG_N_SUPPLY` bounds in `_config/_stfm_optim_config/bounds/nitro.yaml` were widened from [0, 1] to [-1, 1]
+on 2026-12-10 for the drain domains. E2-E4 on nitro_mod/nitro_mod2 used [0, 1] and reproduce exactly with that
+file (`git show db5fa90:_config/_stfm_optim_config/bounds/nitro.yaml`); the addl domains and inputs.txt use [-1, 1].

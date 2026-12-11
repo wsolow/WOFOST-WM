@@ -52,8 +52,12 @@ class SeasonCfg:
     budget_choices: list[int] = field(default_factory=lambda: [0, 1, 2, 3, 5, 7, 10, 15, 20])  # action i -> n_k
     train_years: list[int] | None = None  # inclusive [lo, hi] for online and potential seasons; None = env year_range
     ood_frac: float = 0.0  # fraction of training fields drawn out of distribution
-    year_order: str = "random"  # random: each field's years drawn without replacement | chronological: consecutive years from a random start (deployment)
-    drift_std: float = 0.0  # field drift: per season, prior coordinates random-walk with std = drift_std x prior box width
+    year_order: str = (
+        "random"  # random: each field's years drawn without replacement | chronological: consecutive years from a random start (deployment)
+    )
+    drift_std: float = (
+        0.0  # field drift: per season, prior coordinates random-walk with std = drift_std x prior box width
+    )
     data_window: int | None = None  # refit on the last W seasons only (None: all); with drift, older data are stale
     seed: int = 0
 

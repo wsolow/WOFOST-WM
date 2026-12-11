@@ -9,6 +9,7 @@
 #   plot/figures/bars/                                       bar charts from plot/data/*.txt
 #   plot/figures/online_learning/budget/                     E2 (exp2.txt)
 #   plot/figures/online_learning/<domain>/                   sampling_* (E3), noise_* (E4), per crop domain
+#   plot/figures/online_learning/inputs/                     what the STFM is fed: true vs A/B/D (inputs.txt)
 #   plot/figures/online_learning/claude/                     Claude-bridge experiments
 set -e
 cd "$(dirname "$0")/../../.."
@@ -47,6 +48,8 @@ if [[ $section == all || $section == online ]]; then
     python3 -m plot.online_noise_grid --domain all
     python3 -m plot.online_noise_summary --domain all
     python3 -m plot.online_noise_curves --domain all
+    python3 -m plot.online_inputs_curves --metric profit
+    python3 -m plot.online_inputs_curves --metric forecast_rmse_NAVAIL
 fi
 
 if [[ $section == all || $section == claude ]]; then

@@ -148,7 +148,9 @@ def aggregate(directory, metric="profit", min_runs=1):
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--dirs", nargs="+", help="One or more parent directories; one line is plotted per directory.")
-    p.add_argument("--out", "-o", default="plot/figures/stfm_optim/profit_vs_years.png", help="Output filename for the figure.")
+    p.add_argument(
+        "--out", "-o", default="plot/figures/stfm_optim/profit_vs_years.png", help="Output filename for the figure."
+    )
     p.add_argument("--labels", nargs="+", default=None, help="Legend labels, one per directory (default: dir path).")
     p.add_argument("--metric", default="profit", help="Eval metric to plot (default: profit).")
     p.add_argument(

@@ -29,7 +29,7 @@ ROOT = Path(__file__).resolve().parents[1]
 RUNS = ROOT / "_stfm_runs" / "online_learning"
 FIGURES = ROOT / "plot" / "figures" / "online_learning"
 # Searched in order; the first experiment holding an arm wins (E3 reuses E2's random/fixed arms).
-EXPS = ["exp2", "exp3", "exp4", "exp4_addl", "screen"]
+EXPS = ["exp2", "exp3", "exp4", "screen"]
 CLAUDE_EXPS = ["exp3_claude"]
 LAGS = ["idaho_lag0", "idaho_lag7"]
 ARM_RE = re.compile(
@@ -136,6 +136,7 @@ def style_axis(ax, metric, xlabel=None, ylabel=True) -> None:
     if metric == "profit":
         ax.yaxis.set_major_formatter(matplotlib.ticker.StrMethodFormatter("{x:,.0f}"))
 
+
 SUMMARY_LABELS = {
     "profit_mean": "Mean profit, years 1-10",
     "profit_final": "Profit after year 10",
@@ -162,7 +163,6 @@ def summarize(runs: list[dict], name: str):
     return float(np.nanmean(vals)), float(np.nanmin(vals)), float(np.nanmax(vals))
 
 
-
 def save(fig, out: Path) -> None:
     out.parent.mkdir(parents=True, exist_ok=True)
     fig.savefig(out, dpi=200, bbox_inches="tight")
@@ -171,8 +171,17 @@ def save(fig, out: Path) -> None:
 
 
 def legend_below(fig, handles, labels, ncol) -> None:
-    fig.legend(handles, labels, loc="lower center", ncol=ncol, frameon=False, fontsize=9.5,
-               bbox_to_anchor=(0.5, 0.0), handlelength=2.6)
+    fig.legend(
+        handles,
+        labels,
+        loc="lower center",
+        ncol=ncol,
+        frameon=False,
+        fontsize=9.5,
+        bbox_to_anchor=(0.5, 0.0),
+        handlelength=2.6,
+    )
+
 
 ALLOCATORS = {"fixed": ("Fixed interval", "#00b894", "D"), "random": ("Random", "#257de0", "o")}
 ROWS = ["profit_mean", "rmse_final"]
@@ -211,12 +220,23 @@ def figure(combos, exps, partial: bool) -> plt.Figure:
                 ax.set_title(f"{lag_label(lag)}, {domain_label(domain)}", fontsize=11, color=TEXT)
     handles = [Line2D([], [], color=color, marker=marker, lw=2) for _, color, marker in ALLOCATORS.values()]
     labels = [label for label, _, _ in ALLOCATORS.values()]
-    handles += [Line2D([], [], color=REF, ls=(0, (5, 3)), lw=1.6), Line2D([], [], color="#1f1f1f", ls=(0, (1, 1.5)), lw=1.8),
-                Line2D([], [], color=ORACLE, ls=(0, (1, 2)), lw=1.6)]
+    handles += [
+        Line2D([], [], color=REF, ls=(0, (5, 3)), lw=1.6),
+        Line2D([], [], color="#1f1f1f", ls=(0, (1, 1.5)), lw=1.8),
+        Line2D([], [], color=ORACLE, ls=(0, (1, 2)), lw=1.6),
+    ]
     labels += ["No samples (stale STFM)", "Every day (250)", "True FParams (profit)"]
     fig.tight_layout(rect=(0, 0.07, 1, 1))
-    fig.legend(handles, labels, loc="lower center", ncol=5, frameon=False, fontsize=9.5, bbox_to_anchor=(0.5, -0.02),
-               handlelength=2.6)
+    fig.legend(
+        handles,
+        labels,
+        loc="lower center",
+        ncol=5,
+        frameon=False,
+        fontsize=9.5,
+        bbox_to_anchor=(0.5, -0.02),
+        handlelength=2.6,
+    )
     return fig
 
 
