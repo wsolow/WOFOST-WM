@@ -49,7 +49,7 @@ field:
   names: [RNPKRUNOFF, NMAX, BG_N_SUPPLY]
   bounds_file: _config/_stfm_rl_config/bounds/nitro_field.yaml
   heldout_crop_dirs:
-    - _config/_crop_config/wheat/nitro_mod
+    - _config/_crop_config/wheat/nitro_mod1
     - _config/_crop_config/wheat/nitro_mod2
     - _config/_crop_config/wheat/nitro_mod3
   crop_file: wheat.yaml

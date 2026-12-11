@@ -31,7 +31,6 @@ PPO: `_config/_rl_config/sample_rsl_config.yaml` (season level) and
 | command | what |
 |---|---|
 | `check_fields` (M0) | per-env fields in the true model match the domain's MParams |
-| `screen_prior` | stale vs true-parameter profit over the prior |
 | `check_season_env` (M1) | budgets respected, rewards telescope, reproducible |
 | `check_coverage` (M2) | population calibration (chooses `belief.*`) |
 | `eval_sample` (M3) | baselines / learned policies / theta_hat estimators on test fields; Pareto plots |

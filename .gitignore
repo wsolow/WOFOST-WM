@@ -24,3 +24,5 @@ _data/
 _stfm_runs/
 _old_experiments/
 *.png
+
+_stfm_rl_runs/
