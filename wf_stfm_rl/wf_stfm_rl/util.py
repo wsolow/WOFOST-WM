@@ -15,8 +15,11 @@ from omegaconf import DictConfig, OmegaConf
 from wf_stfm_optim.util import ParamCfg, StfmConfig
 
 DEFAULT_FIELD_NAMES = ["RNPKRUNOFF", "NMAX", "BG_N_SUPPLY"]
+# Held-out test fields (since 2026-12-11). They also move the runoff rain-axis knots and change
+# RNABSORPTION / RNSOILMAX, which the fit space cannot represent: they are misspecified fields,
+# scored against a dense-data reference fit (``FieldPrior.misspecified``, ``SeasonVecEnv``).
 DEFAULT_HELDOUT = [
-    "_config/_crop_config/wheat/nitro_mod",
+    "_config/_crop_config/wheat/nitro_mod1",
     "_config/_crop_config/wheat/nitro_mod2",
     "_config/_crop_config/wheat/nitro_mod3",
 ]
@@ -40,6 +43,10 @@ class FieldCfg:
     heldout_crop_dirs: list[str] = field(default_factory=lambda: list(DEFAULT_HELDOUT))  # named test fields
     crop_file: str = "wheat.yaml"  # file in each crop dir holding the true model's MParams
     ood_expand: float = 0.25  # out-of-distribution fields: box widened by this fraction of its width per side
+    # Misspecified fields (FieldPrior.misspecified, e.g. the held-out ones): theta* is replaced by a
+    # reference fit (optim config, starting from the projection) on every day of these many seasons
+    # (years from the env's pool, None = all of them); oracle, regret and parameter error use it.
+    reference_years: int | None = None
     seed: int = 0
 
 
@@ -58,14 +65,24 @@ class SeasonCfg:
     drift_std: float = (
         0.0  # field drift: per season, prior coordinates random-walk with std = drift_std x prior box width
     )
-    data_window: int | None = None  # refit on the last W seasons only (None: all); with drift, older data are stale
+    # refit on the last W calendar seasons only (None: all); with drift, older data are stale. Seasons
+    # without samples count toward W (staleness is a matter of time, not of sample count).
+    data_window: int | None = None
+    # Horizon that scales the season-progress features (None: K). Deployment runs longer than
+    # training: pass the training K so the features stay in the range the policy saw.
+    feature_horizon: int | None = None
     seed: int = 0
 
 
 @dataclass
 class RewardCfg:
-    """r_k = (-c n_k + gamma Phi_{k+1} - Phi_k) / scale, Phi from the true field (training only)."""
+    """r_k = (-c n_k - w_on rho_k + H (gamma Phi_{k+1} - Phi_k)) / scale, Phi from the true field
+    (training only), rho_k the online regret of season k (``belief.regret.objective_reward``)."""
 
+    # terminal: w_on 0, H 1 (final estimate only) | online: w_on 1, H 0 (net value of the K
+    # seasons) | online+terminal: w_on 1, H = tail_seasons (net value + the final estimate's tail)
+    objective: str = "online+terminal"
+    tail_seasons: float = 5.0
     potential: str = "regret"  # regret (true-regret potential) | param_error | forecast_rmse (cheap proxies)
     phi_years: int = 3  # regret: seasons per evaluation, years drawn per field per meta-episode
     proxy_scale: float = 5000.0  # proxies: Phi = -proxy_scale * error, to put it on the profit scale
@@ -77,7 +94,7 @@ class RewardCfg:
 class FeatureCfg:
     """Season-level observations of the budget policy."""
 
-    rhat: bool = True  # deployable expected regret over population members (ablation switch)
+    rhat: bool = False  # deployable expected regret over population members (ablation switch)
     rhat_members: int = 8  # population members simulated as the true field
     rhat_years: int = 1  # seasons per member
 

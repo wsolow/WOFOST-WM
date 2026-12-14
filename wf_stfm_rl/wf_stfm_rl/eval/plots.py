@@ -99,3 +99,44 @@ def estimator_curves(summary: dict, policies: list[str], out: Path, group: str =
     fig.suptitle(f"theta_hat estimators, {group} fields", color=TEXT, fontsize=11)
     fig.savefig(out, dpi=150)
     plt.close(fig)
+
+
+POLICY_COLORS = {"baseline": "#257de0", "learned": "#f47230", "greedy": "#00b894"}  # fixed categorical order
+
+
+def net_value(summary: dict, out: Path, group: str, costs, title_suffix: str = "") -> None:
+    """Net value per season (online profit - cost x samples) against samples, one panel per cost.
+
+    Cost-independent baselines appear in every panel; cost-aware runs (``<policy>@<cost>``) in
+    their own cost's panel only. ``refit`` estimator runs only."""
+    costs = list(costs)
+    fig, axes = plt.subplots(1, len(costs), figsize=(4 * len(costs), 3.8), constrained_layout=True, squeeze=False)
+    for ax, c in zip(axes[0], costs):
+        for kind, color in POLICY_COLORS.items():
+            pts = []
+            for s in summary.values():
+                if s["estimator"] != "refit":
+                    continue
+                name = s["policy"]
+                base, _, at = name.partition("@")
+                if at and float(at) != c:
+                    continue
+                k = "learned" if base.startswith("learned") else "greedy" if base.startswith("greedy") else "baseline"
+                if k != kind:
+                    continue
+                g = s[group]
+                pts.append((g["samples_per_season"], g["net_per_season"][f"{c:g}"], base.split(":")[-1][:18]))
+            if not pts:
+                continue
+            pts.sort()
+            ax.plot([p[0] for p in pts], [p[1] for p in pts], "o", ms=8, color=color, mec="white", mew=2, label=kind)
+            for x, y, name in pts:
+                ax.annotate(name, (x, y), textcoords="offset points", xytext=(5, 4), fontsize=7, color=TEXT)
+        ax.set_title(f"cost {c:g} $/sample", color=TEXT, fontsize=10)
+        ax.set_xlabel("Samples per field per season", color=TEXT)
+        _style(ax)
+    axes[0, 0].set_ylabel("Net value per season ($/ha)", color=TEXT)
+    axes[0, 0].legend(frameon=False, fontsize=8)
+    fig.suptitle(f"Net value on {group} fields{title_suffix}", color=TEXT, fontsize=11)
+    fig.savefig(out, dpi=150)
+    plt.close(fig)

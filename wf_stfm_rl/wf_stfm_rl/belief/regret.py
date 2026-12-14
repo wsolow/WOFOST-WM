@@ -9,7 +9,12 @@
     - ``param_error``:   Phi = -proxy_scale * RMSE(theta_hat - theta*) in the unit fit space;
     - ``forecast_rmse``: Phi = -proxy_scale * normalized RMSE of a season-long replay of the
                          STFM with theta_hat against the truth of the potential seasons.
-* ``shaped_reward``: r_k = (-c n_k + gamma Phi_{k+1} - Phi_k) / scale.
+* ``shaped_reward``: r_k = (-c n_k + gamma Phi_{k+1} - Phi_k) / scale (objective ``terminal``).
+* ``objective_reward``: r_k = (-c n_k - w_on rho_k + H (gamma Phi_{k+1} - Phi_k)) / scale, with
+  rho_k the online regret of season k (oracle STFM vs theta_hat on the same year and control
+  seeds) and H the terminal weight (``reward.tail_seasons``): the discounted sum is
+  -cost - online regret + H gamma^K Phi_K - H Phi_0, i.e. net value over the K seasons plus
+  the final estimate's value over H more seasons.
 * R-hat (deployable, no theta*): R_e = mean_i [V(theta_i | theta_i) - V(theta_i | theta_hat_e)]
   over population members theta_i of field e, each simulated as the true field.
 """
@@ -31,6 +36,38 @@ from wf_stfm_rl.env.batched_refit import replay_fields, stack_fields
 from wf_stfm_rl.fields import FieldBatch, apply_fields
 
 POTENTIALS = ("regret", "param_error", "forecast_rmse")
+OBJECTIVES = ("terminal", "online", "online+terminal")
+
+
+def objective_weights(reward_cfg) -> tuple[float, float]:
+    """(online weight, terminal weight H) of ``reward.objective``."""
+    kind = str(reward_cfg.get("objective", "terminal"))
+    if kind == "terminal":
+        return 0.0, 1.0
+    if kind == "online":
+        return 1.0, 0.0
+    if kind == "online+terminal":
+        return 1.0, float(reward_cfg.get("tail_seasons", 5.0))
+    raise ValueError(f"Unknown reward.objective {kind!r}; choose from {OBJECTIVES}")
+
+
+def objective_reward(
+    n, cost, online_regret, phi_before, phi_after, gamma: float, scale: float, w_online: float, w_terminal: float
+) -> np.ndarray:
+    """r = (-c n - w_online rho + w_terminal (gamma Phi' - Phi)) / scale, elementwise."""
+    shaping = gamma * np.asarray(phi_after) - np.asarray(phi_before)
+    return (-np.asarray(cost) * np.asarray(n) - w_online * np.asarray(online_regret) + w_terminal * shaping) / scale
+
+
+def forecast_rmse(sim, scale: torch.Tensor, data: dict, theta: np.ndarray) -> np.ndarray:
+    """(F,) normalized RMSE of a season-long replay with ``theta`` (F, d) against the truth of
+    every day of ``data`` (``stack_fields``; the sample mask is ignored)."""
+    with torch.no_grad():
+        preds = replay_fields(sim, data, np.asarray(theta), 1)[:, 0]  # (F, D, k, V)
+        F, D, k = preds.shape[0], preds.shape[1], data["k"]
+        truth = data["truth"].reshape(D, F, k, -1).permute(1, 0, 2, 3)
+        err = (((preds - truth) / scale) ** 2).mean(dim=(1, 2, 3)).sqrt()
+    return err.cpu().numpy().astype(np.float64)
 
 
 def shaped_reward(n, cost, phi_before, phi_after, gamma: float, scale: float = 1.0) -> np.ndarray:
@@ -147,13 +184,7 @@ class PotentialEvaluator:
         theta_hat = np.asarray(theta_hat)
         out = {"param_error": param_rmse(theta_hat, self.theta_true)}
         if self.truth_data is not None:
-            with torch.no_grad():
-                preds = replay_fields(self.sim, self.truth_data, theta_hat, 1)[:, 0]  # (E, D, M, V)
-                truth = self.truth_data["truth"]
-                D, E, M = preds.shape[1], preds.shape[0], self.truth_data["k"]
-                truth = truth.reshape(D, E, M, -1).permute(1, 0, 2, 3)
-                err = (((preds - truth) / self.scale) ** 2).mean(dim=(1, 2, 3)).sqrt()
-            out["forecast_rmse"] = err.cpu().numpy().astype(np.float64)
+            out["forecast_rmse"] = forecast_rmse(self.sim, self.scale, self.truth_data, theta_hat)
         if self.kind == "regret":
             v_hat = np.mean(
                 [
@@ -182,11 +213,16 @@ class RhatEvaluator:
         self.ev, self.space, self.base_field = evaluator, space, base_field
         self.E, self.R = num_fields, members
 
-    def members(self, thetas: np.ndarray, weights: np.ndarray) -> np.ndarray:
-        """Top-``members`` particles by weight per field: (E, R, d) from (P, E, d), (P, E)."""
+    def members(self, thetas: np.ndarray, weights: np.ndarray, rng: np.random.Generator) -> np.ndarray:
+        """``members`` particles per field drawn without replacement with probability
+        proportional to weight (Gumbel top-k): (E, R, d) from (P, E, d), (P, E). Equal
+        weights (likelihood populations) give a uniform random subset, not the first R
+        (those are ordered by proposal round and sit near theta_hat)."""
         if weights.shape[0] < self.R:
             raise ValueError(f"{weights.shape[0]} particles < {self.R} R-hat members")
-        order = np.argsort(-weights, axis=0, kind="stable")[: self.R]  # (R, E)
+        with np.errstate(divide="ignore"):
+            keys = np.log(np.asarray(weights, dtype=np.float64)) + rng.gumbel(size=weights.shape)
+        order = np.argsort(-keys, axis=0, kind="stable")[: self.R]  # (R, E)
         return np.stack([thetas[order[:, e], e] for e in range(self.E)])
 
     def value(self, members: np.ndarray, theta_hat: np.ndarray, years: np.ndarray, seeds: np.ndarray) -> np.ndarray:

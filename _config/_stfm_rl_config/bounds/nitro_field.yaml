@@ -1,7 +1,8 @@
 # Field prior for the true soil model (NPK_Soil_TensorBatch MParams), absolute values.
 # FieldCfg.names picks which of these are varied (default: RNPKRUNOFF, NMAX, BG_N_SUPPLY);
-# the others keep the trained domain's values. The box contains the held-out test fields
-# nitro_mod (runoff), nitro_mod2 (NMAX 8) and nitro_mod3 (BG_N_SUPPLY -0.2).
+# the others keep the trained domain's values. The held-out test fields nitro_mod1/2/3 lie in the
+# box on these coordinates, but they also move the runoff rain knots and change RNABSORPTION /
+# RNSOILMAX (not varied here): FieldPrior.misspecified flags them.
 # `limits` bound out-of-distribution draws (box widened by field.ood_expand).
 RNPKRUNOFF:                       # rain (cm/day) -> runoff fraction; x knots stay [0, 0.01, 0.5, 1, 5]
   y: [[0.0, 0.0], [0.0, 1.0], [0.0, 1.0], [0.0, 1.0], [0.0, 1.0]]

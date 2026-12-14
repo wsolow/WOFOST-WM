@@ -1,6 +1,8 @@
 """Deployment mode: farm fields season after season in calendar order with a sampling policy.
 
-Each field is farmed in consecutive years (default 2011-2025, ``season.year_order =
+Fields: the held-out nitro_mod1/2/3 (misspecified: scored against their dense-data reference
+fit) plus ``--prior_fields`` prior draws with a test seed (exact theta*). Each field is
+farmed in consecutive years (default 2011-2025, ``season.year_order =
 chronological`` with K = all of them), the STFM refit after every season, exactly as a
 deployed system would run. Only deployable information drives the decisions; the true
 field is used for reporting (parameter error; with ``--regret``, regret on held-out
@@ -8,7 +10,9 @@ years, which needs years outside the online ones: K shrinks by ``reward.phi_year
 
 Season policies: any ``rl.hybrid.eval_sample`` policy (never, fixed<N>, once<N>,
 decay<N>, learned:<season run>, ...). ``--allocator learned:<day run>``: the within-season
-decisions come from a day-level run instead of the configured score + allocator.
+decisions come from a day-level run instead of the configured score + allocator. A learned
+policy keeps its training horizon for the progress features (``season.feature_horizon``),
+so the 15 deployment seasons read as "the training horizon or more left".
 ``--drift S``: the field drifts between seasons (``season.drift_std``); combine with
 ``season.data_window=W`` to refit on recent seasons only.
 
@@ -52,6 +56,7 @@ def parse_args():
     p.add_argument("--regret", action="store_true", help="also report regret (oracle seasons on held-out years)")
     p.add_argument("--drift", type=float, default=0.0, help="season.drift_std")
     p.add_argument("--cost", type=float, default=50.0, help="per-sample cost ($/ha) for net profit and policy inputs")
+    p.add_argument("--prior_fields", type=int, default=3, help="prior test fields added to the held-out ones")
     p.add_argument("--seed", type=int, default=12345)
     p.add_argument("--out", default=None)
     args, overrides = p.parse_known_args()
@@ -88,7 +93,10 @@ def main() -> None:
     probe_stack = build_stack(
         args.log_dir, load_config(args.config, overrides + ["season.num_fields=1"]), 1, args.device
     )
-    fields = probe_stack.heldout
+    from wf_stfm_rl.fields import FieldBatch
+
+    prior_fields = probe_stack.prior.sample(args.prior_fields, np.random.default_rng([args.seed, 99]), prefix="test")
+    fields = FieldBatch.concat([probe_stack.heldout] + ([prior_fields] if args.prior_fields else []))
     del probe_stack
     E = len(fields)
     cfg.season.num_fields = E
@@ -123,7 +131,7 @@ def main() -> None:
             s = summarize([r])
             print(
                 f"[INFO][DEPLOY] {r['policy']:>12s}: samples/season {s['samples_per_season']:5.1f}  profit/season "
-                f"{s['online_profit_per_season']:8.1f}  net@{args.cost:g} {s['net_per_season'].get(f'{args.cost:g}', float('nan')):8.1f}  "
+                f"{s['online_profit_per_season']:8.1f}  online regret/season {s['online_regret_per_season']:8.1f}  net@{args.cost:g} {s['net_per_season'].get(f'{args.cost:g}', float('nan')):8.1f}  "
                 f"param err (last) {s['param_error_by_season'][-1]:.3f}  ({r['seconds']:.0f}s)",
                 flush=True,
             )
@@ -131,9 +139,13 @@ def main() -> None:
     summary = {name: summarize([r], costs=(0.0, args.cost)) for name, r in results.items()}
     (out / "summary.json").write_text(json.dumps(summary, indent=1))
 
-    fig, axes = plt.subplots(1, E, figsize=(4 * E, 3.6), squeeze=False, constrained_layout=True, sharey=True)
+    ncol = min(E, 3)
+    nrow = -(-E // ncol)
+    fig, axes = plt.subplots(nrow, ncol, figsize=(4 * ncol, 3.6 * nrow), squeeze=False, constrained_layout=True)
+    for ax in axes.flat[E:]:
+        ax.set_visible(False)
     for j in range(E):
-        ax = axes[0, j]
+        ax = axes.flat[j]
         for i, (name, r) in enumerate(results.items()):
             profit = np.asarray(r["online_profit"])[:, j]
             samples = np.asarray(r["samples"])[:, j]
@@ -151,9 +163,10 @@ def main() -> None:
         ax.grid(True, color="#e5e5e5")
         for side in ("top", "right"):
             ax.spines[side].set_visible(False)
-    axes[0, 0].set_ylabel(f"Cumulative profit - {args.cost:g} x samples ($/ha)")
+    for r in range(nrow):
+        axes[r, 0].set_ylabel(f"Cumulative profit - {args.cost:g} x samples ($/ha)")
     axes[0, 0].legend(frameon=False, fontsize=8)
-    fig.suptitle("Deployment: consecutive seasons per held-out field", fontsize=11)
+    fig.suptitle("Deployment: consecutive seasons per test field", fontsize=11)
     fig.savefig(out / "deploy.png", dpi=150)
     print(f"[INFO][DEPLOY] wrote {out}")
 

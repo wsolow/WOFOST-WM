@@ -13,7 +13,8 @@ from omegaconf import OmegaConf
 
 from wf_stfm_rl.eval.baselines import BudgetPolicy
 
-# Config entries the policy's observations depend on: the eval env must use the trained values
+# Config entries the policy's observations depend on: the eval env must use the trained values.
+# Whole sections (optim, belief) rebuild the refit and population the policy saw (last_loss, spread).
 FEATURE_KEYS = (
     "features.rhat",
     "features.rhat_members",
@@ -22,8 +23,8 @@ FEATURE_KEYS = (
     "season.budget_choices",
     "reward.scale",
     "reward.cost",
-    "belief.method",
-    "belief.num_particles",
+    "optim",
+    "belief",
 )
 
 
@@ -42,11 +43,21 @@ def feature_overrides(run_dir: str | Path) -> list[str]:
     """Dotlist overrides that make an eval config produce the observations the policy was trained on."""
     cfg = train_config(run_dir)
     out = []
+
+    def emit(key, v):
+        if isinstance(v, dict):
+            for k2, v2 in v.items():
+                emit(f"{key}.{k2}", v2)
+        elif isinstance(v, list):
+            out.append(f"{key}=[{','.join(str(x) for x in v)}]")
+        else:
+            out.append(f"{key}={'null' if v is None else v}")
+
     for key in FEATURE_KEYS:
         v = OmegaConf.select(cfg, key)
-        if OmegaConf.is_config(v):
-            v = OmegaConf.to_container(v)
-        out.append(f"{key}=[{','.join(str(x) for x in v)}]" if isinstance(v, list) else f"{key}={v}")
+        emit(key, OmegaConf.to_container(v) if OmegaConf.is_config(v) else v)
+    # Progress features are scaled by the training horizon (deployment may run longer)
+    emit("season.feature_horizon", int(OmegaConf.select(cfg, "season.feature_horizon") or cfg.season.K))
     return out
 
 

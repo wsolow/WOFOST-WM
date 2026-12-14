@@ -1,17 +1,22 @@
 """Evaluate season-level sampling (budget) policies on held-out and prior test fields.
 
-Fields: the held-out named fields (``field.heldout_crop_dirs``: nitro_mod, nitro_mod2,
-nitro_mod3) plus ``--prior_fields`` draws from the field prior with a test seed. Seasons
-come from ``loop.eval_years`` (2011-2025). Every (policy, estimator) run replays the same
-meta-episodes (common random numbers: same online years, control seeds, potential years).
+Two test sets: the held-out named fields (``field.heldout_crop_dirs``: nitro_mod1/2/3,
+misspecified: they move the runoff rain knots and RNABSORPTION / RNSOILMAX, which the fit
+space cannot represent, so their oracle, regret and parameter error are relative to a
+dense-data reference fit) and ``--prior_fields`` draws from the field prior with a test seed
+(in the fit space: theta* is exact). Seasons come from ``loop.eval_years`` (2011-2025).
+Every (policy, estimator) run replays the same meta-episodes (common random numbers: same
+online years, control seeds, potential years).
 
 Outputs in ``--out``:
   results.jsonl   one line per (policy, estimator, episode), per field and season
   summary.json    means over episodes and fields, per field group (all / heldout / prior)
-  pareto_<group>.png, estimators_<group>.png
+  pareto_<group>.png, net_<group>.png (net value per cost), estimators_<group>.png
 
 Policies: see ``wf_stfm_rl.eval.baselines`` (never, fixed<N>, once<N>, decay<N>,
-rhat<T>x<N>, greedy[<C>]). Estimators (theta_hat): refit (default: Adam, optim config),
+rhat<T>x<N>, greedy[<C>], learned:<run>). Cost-aware policies (learned, greedy without a
+cost, rhat) run once per ``--cost`` value (named ``<policy>@<cost>``); the others once.
+Estimators (theta_hat): refit (default: Adam, optim config),
 refit_light (Adam, 10 iterations x 4 starts), posterior_mean, oracle (theta*: upper
 bound, run with ``never`` only). ``--compare`` policies are run with every estimator; the
 rest with ``refit`` only. ``--budget``: cap on each field's samples over the K seasons.
@@ -35,7 +40,7 @@ from wf_stfm_rl import load_config
 from wf_stfm_rl.env.season_env import SeasonVecEnv
 from wf_stfm_rl.eval import build_policy, configure_estimator, run_policy
 from wf_stfm_rl.eval.learned import feature_overrides
-from wf_stfm_rl.eval.plots import estimator_curves, pareto
+from wf_stfm_rl.eval.plots import estimator_curves, net_value, pareto
 from wf_stfm_rl.eval.runner import summarize
 from wf_stfm_rl.fields import FieldBatch
 
@@ -55,16 +60,20 @@ def parse_args():
     p.add_argument("--episodes", type=int, default=1)
     p.add_argument("--budget", type=int, default=None, help="max samples per field over the K seasons")
     p.add_argument(
-        "--cost", type=float, default=50.0, help="per-sample cost shown to policies (net value uses several)"
+        "--cost",
+        nargs="+",
+        default=[0.0, 50.0, 100.0, 200.0],
+        help="per-sample costs: shown to cost-aware policies (one run each) and used for net values",
     )
     p.add_argument("--seed", type=int, default=12345, help="eval seed (fields and meta-episodes)")
     p.add_argument("--out", default=None)
     args, overrides = p.parse_known_args()
     # nargs="+" options swallow trailing dotlist overrides ("--policies fixed5 season.K=2")
-    for name in ("policies", "compare", "estimators"):
+    for name in ("policies", "compare", "estimators", "cost"):
         vals = getattr(args, name)
-        overrides += [v for v in vals if "=" in v]
-        setattr(args, name, [v for v in vals if "=" not in v])
+        overrides += [v for v in vals if "=" in str(v)]
+        setattr(args, name, [v for v in vals if "=" not in str(v)])
+    args.cost = [float(c) for c in args.cost]
     return args, overrides
 
 
@@ -99,7 +108,7 @@ def main() -> None:
         if cfg.features.rhat
         else None
     )
-    env = SeasonVecEnv(stack, cfg, gamma=1.0, rhat_stfm_env=rhat_env, fields=fields, costs=np.full(E, args.cost))
+    env = SeasonVecEnv(stack, cfg, gamma=1.0, rhat_stfm_env=rhat_env, fields=fields, costs=np.full(E, args.cost[0]))
     (out / "config.json").write_text(
         json.dumps(
             {
@@ -120,7 +129,8 @@ def main() -> None:
             ests = ["refit"] + (
                 ["oracle"] if "oracle" in args.estimators else []
             )  # every estimator agrees without data
-        runs += [(pol, e) for e in ests]
+        aware = pol.startswith(("learned:", "rhat")) or pol == "greedy"
+        runs += [(pol, e, c) for e in ests for c in (args.cost if aware else [None])]
     print(
         f"[INFO][EVAL] {E} fields ({len(heldout)} held out), K={env.K}, years {lo}-{hi}, {len(runs)} runs x {args.episodes} episodes -> {out}",
         flush=True,
@@ -128,14 +138,15 @@ def main() -> None:
 
     results: dict[str, list[dict]] = {}
     with open(out / "results.jsonl", "w") as f:
-        for pol, est in runs:
+        for pol, est, cost in runs:
             configure_estimator(env, est, cfg.optim)
+            label = pol if cost is None else f"{pol}@{cost:g}"
             for ep in range(args.episodes):
                 t0 = time.time()
-                r = run_policy(
-                    env, build_policy(pol, args.device), fields, ep, np.full(E, args.cost), args.budget, est
-                ).to_dict()
-                results.setdefault(f"{pol}|{est}", []).append(r)
+                c = args.cost[0] if cost is None else cost
+                r = run_policy(env, build_policy(pol, args.device), fields, ep, np.full(E, c), args.budget, est)
+                r = r.to_dict() | {"policy": label, "cost": c}
+                results.setdefault(f"{label}|{est}", []).append(r)
                 if r["lookahead_max_diff"] is not None:
                     print(
                         f"[INFO][EVAL] {pol}: look-ahead vs realized Phi max |diff| {r['lookahead_max_diff']:.3g}",
@@ -143,11 +154,13 @@ def main() -> None:
                     )
                 f.write(json.dumps(r) + "\n")
                 f.flush()
-                s = summarize([r])
+                s = summarize([r], costs=args.cost)
                 print(
-                    f"[INFO][EVAL] {pol:>8s} {est:>14s} ep {ep}: samples/season {s['samples_per_season']:5.1f}  "
-                    f"profit/season {s['online_profit_per_season']:8.1f}  final regret {s['final_regret']:8.1f}  "
-                    f"param err {s['param_error_by_season'][-1]:.3f}  ({time.time() - t0:.0f}s: "
+                    f"[INFO][EVAL] {label:>8s} {est:>14s} ep {ep}: samples/season {s['samples_per_season']:5.1f} "
+                    f"(budget {s['budget_per_season']:5.1f})  profit/season {s['online_profit_per_season']:8.1f}  "
+                    f"online regret/season {s['online_regret_per_season']:8.1f}  final regret {s['final_regret']:8.1f}  "
+                    f"param err {s['param_error_by_season'][-1]:.3f}  fc rmse {s['forecast_rmse_online_by_season'][-1]:.3f}  "
+                    f"({time.time() - t0:.0f}s: "
                     + " ".join(f"{k} {v:.0f}" for k, v in r["phase_seconds"].items())
                     + ")",
                     flush=True,
@@ -158,23 +171,28 @@ def main() -> None:
         pol, est = key.rsplit("|", 1)
         summary[key] = {"policy": pol, "estimator": est}
         for g, idx in groups.items():
-            summary[key][g] = summarize(rs, idx)
+            summary[key][g] = summarize(rs, idx, costs=args.cost)
     (out / "summary.json").write_text(json.dumps(summary, indent=1))
 
     print(
         f"\n{'policy':>8s} {'estimator':>14s} "
-        + "".join(f"{g + ' profit':>15s}{g + ' regret':>15s}" for g in groups)
+        + "".join(f"{g + ' profit':>15s}{g + ' on.regret':>15s}{g + ' regret':>15s}" for g in groups)
         + f"{'samples':>9s}"
     )
     for key, s in summary.items():
         print(
             f"{s['policy']:>8s} {s['estimator']:>14s} "
-            + "".join(f"{s[g]['online_profit_per_season']:15.1f}{s[g]['final_regret']:15.1f}" for g in groups)
+            + "".join(
+                f"{s[g]['online_profit_per_season']:15.1f}{s[g]['online_regret_per_season']:15.1f}"
+                f"{s[g]['final_regret']:15.1f}"
+                for g in groups
+            )
             + f"{s['all']['samples_per_season']:9.1f}"
         )
     compare = [p for p in args.compare if p in args.policies]
     for g in groups:
         pareto(summary, out / f"pareto_{g}.png", g, f" ({args.episodes} episode(s), K={env.K})")
+        net_value(summary, out / f"net_{g}.png", g, args.cost, f" ({args.episodes} episode(s), K={env.K})")
         if compare:
             estimator_curves(summary, compare, out / f"estimators_{g}.png", g)
     print(f"[INFO][EVAL] wrote {out}")

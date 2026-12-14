@@ -7,10 +7,19 @@ in lockstep. Each step:
 2. one season per field (its own online year), the frozen control policy sampled with
    per-field seeds, the policy's STFM holding the field's current estimate theta_hat_e;
    a ``BudgetSampler`` (``sampler`` config: score + allocator) spends n_e samples;
-3. every field is refit on all of its data (``BatchedAdam``) and its population rebuilt
-   (``belief``); theta_hat' is ``belief.estimate``: the posterior mean (default), Adam's
-   refit, or theta* (oracle);
-4. reward r_e = (-c_e n_e + gamma Phi(theta_hat') - Phi(theta_hat)) / scale.
+3. the oracle runs the same season (same year and control seeds, STFM = theta*): the online
+   regret rho_e is its profit minus the season's;
+4. every field is refit on all of its data (``BatchedAdam``) and its population rebuilt
+   (``belief``); theta_hat' is ``belief.estimate``: Adam's refit (default), the posterior
+   mean, or theta* (oracle);
+5. reward r_e = (-c_e n_e - w_on rho_e + H (gamma Phi(theta_hat') - Phi(theta_hat))) / scale
+   (``reward.objective``; ``terminal`` is w_on 0, H 1).
+
+theta* is the field's fit-space encoding. A misspecified field (``FieldPrior.misspecified``:
+it differs from the base outside the fit space, e.g. the held-out nitro_mod1/2/3) has no
+exact encoding: its theta* is a reference fit on every day of ``field.reference_years``
+seasons (cached per field), the best the fit space achieves on it. The oracle estimator,
+V*, the online regret and the parameter error all use that reference.
 
 Observation groups (``TensorDict``): ``policy`` holds deployable features only;
 ``privileged`` adds what only a simulator knows (theta*, Phi, parameter error) for an
@@ -41,12 +50,14 @@ from wf_stfm_rl.belief.regret import (
     FieldEvaluator,
     PotentialEvaluator,
     RhatEvaluator,
+    forecast_rmse,
+    objective_reward,
+    objective_weights,
     param_rmse,
-    shaped_reward,
 )
 from wf_stfm_rl.control import SeededControlPolicy
 from wf_stfm_rl.data import select_seasons
-from wf_stfm_rl.env.batched_refit import BatchedAdam
+from wf_stfm_rl.env.batched_refit import BatchedAdam, stack_fields
 from wf_stfm_rl.fields import FieldBatch, apply_fields
 from wf_stfm_rl.samplers import build_budget_sampler
 
@@ -65,6 +76,9 @@ class SeasonVecEnv(VecEnv):
         self.choices = np.asarray(cfg.season.budget_choices, dtype=np.int64)
         self.gamma = float(gamma)
         self.reward_cfg = cfg.reward
+        self.w_online, self.w_terminal = objective_weights(cfg.reward)
+        self.feature_horizon = int(cfg.season.get("feature_horizon") or self.K)
+        self._reference_cache: dict[bytes, np.ndarray] = {}
         self.space, self.prior = stack.space, stack.prior
         self.d = self.space.dim
 
@@ -151,9 +165,7 @@ class SeasonVecEnv(VecEnv):
         else:
             self.fields = self.fixed[0]
             self.costs = self.fixed[1] if self.fixed[1] is not None else rng.uniform(*self.reward_cfg.cost, self.E)
-        U_true = np.stack([self.space.encode(d) for d in self.fields.as_dicts()])
-        self.true_outside = ((U_true < -1e-9) | (U_true > 1 + 1e-9)).any(axis=1)
-        self.theta_true = np.clip(U_true, 0.0, 1.0)
+        self._set_truth()
         # Per field: K online years then M potential years, without replacement
         order = str(self.cfg.season.get("year_order", "random"))
         if order == "random":
@@ -190,6 +202,56 @@ class SeasonVecEnv(VecEnv):
         self.pot = self.potential.value(self.theta_hat)
         self._update_rhat()
 
+    # ---- theta* (and the reference fit of misspecified fields) ------------------------------
+    def _encode_fields(self) -> np.ndarray:
+        U = np.stack([self.space.encode(d) for d in self.fields.as_dicts()])
+        self.true_outside = ((U < -1e-9) | (U > 1 + 1e-9)).any(axis=1)
+        return np.clip(U, 0.0, 1.0)
+
+    def _field_key(self, e: int) -> bytes:
+        return b"".join(np.ascontiguousarray(v[e]).tobytes() for _, v in sorted(self.fields.values.items()))
+
+    def _set_truth(self) -> None:
+        self.theta_proj = self._encode_fields()
+        self.misspec = self.prior.misspecified(self.fields)
+        self.theta_true = self.theta_proj.copy()
+        if not self.misspec.any():
+            return
+        keys = [self._field_key(e) for e in range(self.E)]
+        if any(self.misspec[e] and keys[e] not in self._reference_cache for e in range(self.E)):
+            ref = self._reference_fit()
+            for e in np.flatnonzero(self.misspec):
+                self._reference_cache[keys[e]] = ref[e]
+        for e in np.flatnonzero(self.misspec):
+            self.theta_true[e] = self._reference_cache[keys[e]]
+
+    def _reference_fit(self) -> np.ndarray:
+        """(E, d) Adam fit (optim config, from the projection) on every day of the reference
+        seasons, with the projection as the control policy's STFM. Seeds do not depend on the
+        meta-episode, so a field's reference is the same in every run."""
+        t0 = time.time()
+        n = self.cfg.field.get("reference_years")
+        years = self.year_pool if n is None else self.year_pool[: int(n)]
+        rng = np.random.default_rng([int(self.cfg.season.seed), 2**20])
+        seeds = rng.integers(0, 2**31 - 1, size=(len(years), self.E))
+        datasets = [StfmDataset(self.stack.sim.input_vars, self.stack.sim.output_vars) for _ in range(self.E)]
+        for j, y in enumerate(years):
+            _, traj = self.evaluator.profits(
+                self.fields, self.theta_proj, np.full(self.E, int(y)), seeds[j], record=True
+            )
+            for e in range(self.E):
+                datasets[e].add(select_seasons(traj, e))
+        ref = BatchedAdam(self.stack.sim, self.cfg.optim, self.E)
+        ref.reset(self.theta_proj, rng.integers(0, 2**31 - 1, size=self.E))
+        theta = ref.fit(datasets)
+        print(
+            f"[INFO][ENV] reference fit of {int(self.misspec.sum())} misspecified field(s) on {len(years)} seasons "
+            f"({time.time() - t0:.0f}s): |reference - projection| = "
+            f"{np.round(param_rmse(theta, self.theta_proj)[self.misspec], 3).tolist()}",
+            flush=True,
+        )
+        return theta
+
     def _update_belief(self, k: int) -> np.ndarray:
         """Population (timing score, R-hat, spread feature) after the refit; returns theta_hat."""
         rng = np.random.default_rng([int(self.cfg.season.seed), self.episode, k, 7])
@@ -207,7 +269,8 @@ class SeasonVecEnv(VecEnv):
         self.rhat_value = np.zeros(self.E)
         if self.rhat is not None and self.k < self.K:
             th, w = self.particles
-            members = self.rhat.members(th, w)
+            rng = np.random.default_rng([int(self.cfg.season.seed), self.episode, self.k, 11])
+            members = self.rhat.members(th, w, rng)
             self.rhat_value = self.rhat.value(
                 members, self.theta_hat, self.rhat_years[:, self.k], self.rhat_seeds[:, self.k]
             )
@@ -248,9 +311,10 @@ class SeasonVecEnv(VecEnv):
     def _drift(self) -> None:
         """Fields move between seasons; Phi is re-based on the new truth (not a telescoping shaping)."""
         self.fields = self.prior.drift(self.fields, float(self.cfg.season.drift_std), self.drift_rng)
-        U_true = np.stack([self.space.encode(d) for d in self.fields.as_dicts()])
-        self.true_outside = ((U_true < -1e-9) | (U_true > 1 + 1e-9)).any(axis=1)
-        self.theta_true = np.clip(U_true, 0.0, 1.0)
+        # Misspecified fields keep their reference's offset from the projection (no refit per season)
+        offset = np.where(self.misspec[:, None], self.theta_true - self.theta_proj, 0.0)
+        self.theta_proj = self._encode_fields()
+        self.theta_true = np.clip(self.theta_proj + offset, 0.0, 1.0)
         self.potential.reset(self.fields, self.theta_true, self.phi_years, self.phi_seeds)
         self.pot = self.potential.value(self.theta_hat)
 
@@ -259,13 +323,14 @@ class SeasonVecEnv(VecEnv):
         scale = float(self.reward_cfg.scale)
         n_max = float(self.choices.max()) or 1.0
         c_hi = float(max(self.reward_cfg.cost[1], 1e-9))
+        H = self.feature_horizon  # horizon-free beyond H: deployment (K > H) stays in the trained range
         cols = [
             self.spread,
             np.log1p(self.last_loss * 1e3),
-            self.total_samples / (self.K * n_max),
+            self.total_samples / (max(self.k, 1) * n_max),  # mean samples per season so far
             self.last_samples / n_max,
-            np.full(self.E, self.k / self.K),
-            np.full(self.E, (self.K - self.k) / self.K),
+            np.full(self.E, min(self.k, H) / H),
+            np.full(self.E, min(self.K - self.k, H) / H),
             self.costs / c_hi,
         ]
         if self.rhat is not None:
@@ -333,24 +398,53 @@ class SeasonVecEnv(VecEnv):
         """Add the season's samples, refit, rebuild the belief, reward; returns the VecEnv step tuple."""
         k = self.k
         spread_before = self.spread.copy()
+        t0 = time.time() - season_seconds
+        season_data = []
         for e in range(self.E):
+            ds = StfmDataset(self.stack.sim.input_vars, self.stack.sim.output_vars)
+            ds.add(select_seasons(traj, e))
+            season_data.append(ds)
             self.datasets[e].add(select_seasons(traj, e))
         taken = traj.obs_mask.sum(axis=0)
+        profit = traj.profits.sum(axis=0)
+        # Forecast error of the STFM the policy used this season, on every day of it
+        rmse_online = forecast_rmse(
+            self.stack.sim, self.potential.scale, stack_fields(season_data, self.stack.sim.device), self.theta_hat
+        )
+        # The oracle's season: same field, year and control seeds, STFM = theta*
+        t_or = time.time()
+        oracle_profit, _ = self.evaluator.profits(
+            self.fields, self.theta_true, self.online_years[:, k], self.control_seeds[:, k]
+        )
+        online_regret = oracle_profit - profit
         t1 = time.time()
-        t0 = t1 - season_seconds
         self.refit.fit(self._fit_data())
         theta_new = self._update_belief(k + 1)
         t2 = time.time()
         pot_new = self.potential.value(theta_new)
         t3 = time.time()
-        reward = shaped_reward(taken, self.costs, self.pot["phi"], pot_new["phi"], self.gamma, self.reward_cfg.scale)
+        reward = objective_reward(
+            taken,
+            self.costs,
+            online_regret,
+            self.pot["phi"],
+            pot_new["phi"],
+            self.gamma,
+            float(self.reward_cfg.scale),
+            self.w_online,
+            self.w_terminal,
+        )
 
         season = {
             "k": k,
             "labels": list(self.fields.labels),
             "budget": n.tolist(),
             "samples": taken.tolist(),
-            "online_profit": traj.profits.sum(axis=0).tolist(),
+            "online_profit": profit.tolist(),
+            "oracle_online_profit": oracle_profit.tolist(),
+            "online_regret": online_regret.tolist(),
+            "forecast_rmse_online": rmse_online.tolist(),
+            "misspecified": self.misspec.tolist(),
             "online_year": self.online_years[:, k].tolist(),
             "cost": self.costs.tolist(),
             "phi_before": self.pot["phi"].tolist(),
@@ -379,7 +473,13 @@ class SeasonVecEnv(VecEnv):
         if not done:
             self._update_rhat()
         t4 = time.time()
-        season["seconds"] = {"season": t1 - t0, "refit_belief": t2 - t1, "potential": t3 - t2, "rhat": t4 - t3}
+        season["seconds"] = {
+            "season": t_or - t0,
+            "oracle": t1 - t_or,
+            "refit_belief": t2 - t1,
+            "potential": t3 - t2,
+            "rhat": t4 - t3,
+        }
         log = {
             "/season/budget": float(n.mean()),
             "/season/samples": float(taken.mean()),
@@ -387,6 +487,8 @@ class SeasonVecEnv(VecEnv):
             "/season/phi": float(pot_new["phi"].mean()),
             "/season/reward": float(reward.mean()),
             "/season/online_profit": float(np.mean(season["online_profit"])),
+            "/season/online_regret": float(online_regret.mean()),
+            "/season/forecast_rmse_online": float(rmse_online.mean()),
             "/season/rhat": float(self.rhat_value.mean()),
         } | {f"/time/{name}": float(sec) for name, sec in season["seconds"].items()}
         extras = {"log": log, "season": season}

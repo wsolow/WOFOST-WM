@@ -234,11 +234,30 @@ class FieldPrior:
         tag = f"{prefix}_ood" if ood else prefix
         return self.fields_from_coords(X, [f"{tag}_{i}" for i in range(n)])
 
+    def misspecified(self, fields: FieldBatch, atol: float = 1e-9) -> np.ndarray:
+        """(n,) bool: the field differs from the base outside the prior's coordinates (a
+        parameter the prior does not vary, or the x knots of a varied table). Such a field
+        cannot be written as prior coordinates, and its fit-space encoding is a projection."""
+        varied = {c.name for c in self.coords}
+        out = np.zeros(len(fields), dtype=bool)
+        for name, base in self.base.items():
+            if name not in fields.values:
+                continue
+            v = fields.values[name]
+            b = np.asarray(base, dtype=np.float64)
+            if name in varied:
+                if not _is_table(base):
+                    continue
+                v, b = v[:, 0::2], b[0::2]  # x knots stay the base's
+            diff = np.abs(v - b) > atol
+            out |= diff.reshape(len(fields), -1).any(axis=1)
+        return out
+
     def contains(self, fields: FieldBatch, atol: float = 1e-9) -> np.ndarray:
-        """(n,) bool: field lies in the prior box (its non-varied parameters are not checked)."""
+        """(n,) bool: field lies in the prior box and matches the base everywhere else."""
         lo, hi = self._box(0.0)
         X = self.coords_of(fields)
-        return ((X >= lo - atol) & (X <= hi + atol)).all(axis=1)
+        return ((X >= lo - atol) & (X <= hi + atol)).all(axis=1) & ~self.misspecified(fields, atol)
 
 
 def soil_base(mparams: dict, soil_keys: Sequence[str]) -> dict:

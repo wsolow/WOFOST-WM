@@ -5,7 +5,14 @@ control seeds, potential years and refit seeds for every policy and estimator, s
 differences between runs come from the sampling decisions and theta_hat only.
 
 The eval budget caps each field's total samples over the K seasons: a season's budget is
-clipped to the largest budget choice that fits in what is left.
+clipped to the largest budget choice that fits in what is left. A season's budget is itself a
+cap: the allocator skips warm-up days and days with a zero score, so the samples taken can
+fall below it. Results keep both (``budget`` requested, ``samples`` taken); costs count the
+samples taken.
+
+Misspecified fields (``SeasonVecEnv``): oracle, regret and parameter error are relative to
+the reference fit, the best the fit space achieves; ``forecast_rmse_online`` (the STFM the
+policy used, against every day of the season) needs no theta*.
 """
 
 from __future__ import annotations
@@ -43,6 +50,9 @@ class EpisodeResult:
     labels: list
     samples: list  # (K, E) taken per season
     online_profit: list  # (K, E)
+    online_regret: list  # (K, E) oracle's profit on the same season minus online_profit
+    forecast_rmse_online: list  # (K, E) theta_hat used in season k vs every day of season k
+    budget: list  # (K, E) requested
     phi: list  # (K, E) after each season's refit (-(V* - V(theta_hat)) on the potential years)
     phi0: list  # (E,) before any sample
     param_error: list  # (K, E) of theta_hat
@@ -55,6 +65,30 @@ class EpisodeResult:
 
     def to_dict(self) -> dict:
         return asdict(self)
+
+
+RECORD_KEYS = (
+    "samples",
+    "online_profit",
+    "online_regret",
+    "forecast_rmse_online",
+    "budget",
+    "phi",
+    "param_error",
+    "refit_param_error",
+    "forecast_rmse",
+)
+
+
+def _record(rec: dict, s: dict) -> None:
+    for key in RECORD_KEYS:
+        src = {
+            "phi": "phi_after",
+            "param_error": "param_error_after",
+            "refit_param_error": "refit_param_error_after",
+            "forecast_rmse": "forecast_rmse_after",
+        }.get(key, key)
+        rec[key].append(s.get(src))
 
 
 def _clip(n: np.ndarray, left: np.ndarray, choices: np.ndarray) -> np.ndarray:
@@ -76,7 +110,7 @@ def run_policy(
     phases = {"reset": time.time() - t0}
     phi0 = env.pot["phi"].copy()
     left = np.full(env.E, np.iinfo(np.int64).max if budget is None else int(budget))
-    rec = {k: [] for k in ("samples", "online_profit", "phi", "param_error", "refit_param_error", "forecast_rmse")}
+    rec = {k: [] for k in RECORD_KEYS}
     v_true = None
     lookahead = None
     for _ in range(env.K):
@@ -89,12 +123,7 @@ def run_policy(
         for name, sec in s["seconds"].items():
             phases[name] = phases.get(name, 0.0) + sec
         left = left - taken
-        rec["samples"].append(s["samples"])
-        rec["online_profit"].append(s["online_profit"])
-        rec["phi"].append(s["phi_after"])
-        rec["param_error"].append(s["param_error_after"])
-        rec["refit_param_error"].append(s["refit_param_error_after"])
-        rec["forecast_rmse"].append(s.get("forecast_rmse_after"))
+        _record(rec, s)
         v_true = s.get("v_true_after", v_true)
         if getattr(policy, "expected_phi", None) is not None:
             d = float(np.abs(np.asarray(s["phi_after"]) - policy.expected_phi).max())
@@ -131,7 +160,7 @@ def run_day_policy(
     day_env.set_fixed(fields, costs, episode=episode)
     outer = day_env.outer
     phi0 = outer.pot["phi"].copy()
-    rec = {k: [] for k in ("samples", "online_profit", "phi", "param_error", "refit_param_error", "forecast_rmse")}
+    rec = {k: [] for k in RECORD_KEYS}
     v_true, phases = None, {"reset": time.time() - t0}
     for _ in range(outer.K):
         while True:
@@ -142,12 +171,7 @@ def run_day_policy(
         s = extras["season"]
         for name, sec in s["seconds"].items():
             phases[name] = phases.get(name, 0.0) + sec
-        rec["samples"].append(s["samples"])
-        rec["online_profit"].append(s["online_profit"])
-        rec["phi"].append(s["phi_after"])
-        rec["param_error"].append(s["param_error_after"])
-        rec["refit_param_error"].append(s["refit_param_error_after"])
-        rec["forecast_rmse"].append(s.get("forecast_rmse_after"))
+        _record(rec, s)
         v_true = s.get("v_true_after", v_true)
     if any(x is None for x in rec["forecast_rmse"]):
         rec["forecast_rmse"] = None
@@ -172,13 +196,19 @@ def summarize(results: list[dict], field_idx=None, costs=(0.0, 50.0, 200.0)) -> 
         a = np.asarray([r[key] for r in results], dtype=np.float64)  # (R, K, E) or (R, E)
         return a if field_idx is None else a[..., field_idx]
 
-    samples, profit, phi = arr("samples"), arr("online_profit"), arr("phi")
+    samples, profit, phi, regret = arr("samples"), arr("online_profit"), arr("phi"), arr("online_regret")
     total_samples = samples.sum(1)  # (R, E)
     total_profit = profit.sum(1)
     out = {
         "samples_per_season": float(samples.mean()),
         "total_samples": float(total_samples.mean()),
         "online_profit_per_season": float(profit.mean()),
+        "budget_per_season": float(arr("budget").mean()),
+        "online_regret_per_season": float(regret.mean()),
+        # what the training objective (online+terminal) scores, per season, without the tail
+        "net_regret_per_season": {f"{c:g}": float((regret + c * samples).mean()) for c in costs},
+        "online_regret_by_season": regret.mean(axis=(0, 2)).tolist(),
+        "forecast_rmse_online_by_season": arr("forecast_rmse_online").mean(axis=(0, 2)).tolist(),
         "final_regret": float(-phi[:, -1].mean()),
         "regret_by_season": (-phi.mean(axis=(0, 2))).tolist(),
         "param_error_by_season": arr("param_error").mean(axis=(0, 2)).tolist(),

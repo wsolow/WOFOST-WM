@@ -10,7 +10,7 @@ params:
   y_only: [RNPKRUNOFF]   # fit runoff fractions only; the rain axis keeps the trained knots
 optim:
   name: adam            # inner end-of-season refit; theta_hat (belief.estimate=refit)
-  iters: 50             # M3 (_stfm_rl_runs/eval_sample/m3): 50 x 16 cut fixed5 regret 845 -> 169 vs 10 x 4
+  iters: 50             # M3 (2026-12-10, pre-rename held-out fields): 50 x 16 cut fixed5 regret 845 -> 169 vs 10 x 4
   lr: 0.05
   n_starts: 16
   grad_clip: 1.0
@@ -55,3 +55,8 @@ field:
   crop_file: wheat.yaml
   ood_expand: 0.25
   seed: 0
+reward:
+  objective: online+terminal   # net value of the K seasons (online regret + cost) + tail_seasons x final regret
+  tail_seasons: 5.0
+  potential: regret
+  phi_years: 3

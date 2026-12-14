@@ -7,11 +7,17 @@ draws), each field with a fixed per-season budget (the fixed-schedule baselines)
 checks:
 
 1. samples taken never exceed the budget; the budget-0 field keeps the trained params;
-2. the discounted shaped rewards telescope: sum_k gamma^k r_k * scale =
-   -sum_k gamma^k c n_k + gamma^K Phi_K - Phi_0, per field;
+2. the discounted rewards telescope: sum_k gamma^k r_k * scale =
+   -sum_k gamma^k (c n_k + w_on rho_k) + H (gamma^K Phi_K - Phi_0), per field
+   (``reward.objective``; rho_k the online regret);
 3. after K seasons dones = 1 and the env starts a new meta-episode;
 4. a second env built from the same config replays the meta-episode bit for bit
-   (common random numbers).
+   (common random numbers);
+5. with theta_hat = theta* (``belief.estimate=oracle``) the online regret is exactly 0: the
+   oracle's season replays the online season (same year, control seeds and STFM).
+
+The held-out fields are misspecified: their theta* is a reference fit (on
+``field.reference_years`` seasons here, to keep the check short).
 
 Prints the per-season table (budget, samples, parameter error, Phi, R-hat, reward).
 Exits non-zero if a check fails.
@@ -40,6 +46,8 @@ SHORT = [
     "features.rhat_members=4",
     "belief.num_particles=8",
     "sampler.num_particles=8",
+    "features.rhat=true",
+    "field.reference_years=3",
 ]
 
 
@@ -134,7 +142,8 @@ def main() -> int:
             disc = g ** np.arange(K)[:, None]
             lhs = (disc * rewards).sum(0) * scale
             phi_K = np.array(seasons[-1]["phi_after"])
-            rhs = -(disc * costs * taken).sum(0) + g**K * phi_K - phi0
+            rho = np.array([s["online_regret"] for s in seasons])
+            rhs = -(disc * (costs * taken + env.w_online * rho)).sum(0) + env.w_terminal * (g**K * phi_K - phi0)
             c2 = bool(np.allclose(lhs, rhs, rtol=1e-4, atol=1e-2))
             print(f"[{'OK' if c2 else 'FAIL'}][M1] rewards telescope (max |diff| {np.max(np.abs(lhs - rhs)):.2e})")
             ok &= c2
@@ -151,6 +160,22 @@ def main() -> int:
         f"[{'OK' if c4 else 'FAIL'}][M1] second env replays the meta-episode bit for bit (rewards {same_r}, theta {same_t})"
     )
     ok &= c4
+    # 5. oracle replay
+    from omegaconf import OmegaConf
+
+    env = SeasonVecEnv(
+        stack,
+        OmegaConf.merge(cfg, {"belief": {"estimate": "oracle"}}),
+        args.gamma,
+        rhat_env,
+        fields=fields,
+        costs=costs,
+    )
+    _, _, _, extras = env.step(actions)
+    rho = np.abs(np.asarray(extras["season"]["online_regret"]))
+    c5 = bool(rho.max() == 0.0)
+    print(f"[{'OK' if c5 else 'FAIL'}][M1] oracle estimate: online regret 0 (max |rho| {rho.max():.3g})")
+    ok &= c5
     report["passed"] = bool(ok)
     if args.out:
         Path(args.out).parent.mkdir(parents=True, exist_ok=True)

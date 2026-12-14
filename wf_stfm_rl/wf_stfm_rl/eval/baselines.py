@@ -73,6 +73,10 @@ class RhatThreshold(BudgetPolicy):
 
 
 class GreedyVOI(BudgetPolicy):
+    """Privileged one-step look-ahead: per field, the candidate budget maximizing
+    -c n + w (gamma Phi' - Phi), w = w_online x (seasons left after this one) + w_terminal: the
+    regret improvement counts in every later online season and in the tail."""
+
     def __init__(self, cost: float | None = None, candidates=(0, 2, 5, 10, 20)):
         self.cost, self.candidates = cost, tuple(int(c) for c in candidates)
         self.name = "greedy" if cost is None else f"greedy{cost:g}"
@@ -86,6 +90,12 @@ class GreedyVOI(BudgetPolicy):
         if not cands:
             raise ValueError(f"No greedy candidates {self.candidates} among budget choices {env.choices.tolist()}")
         cost = env.costs if self.cost is None else np.full(env.E, self.cost)
+        # A better estimate pays in every later online season (objective with online regret) plus the tail
+        weight = (
+            getattr(env, "w_online", 0.0) * (env.K - env.k - 1) + getattr(env, "w_terminal", 1.0)
+            if hasattr(env, "K")
+            else 1.0
+        )
         left = getattr(env, "eval_budget_left", None)
         snap = env.snapshot()
         gains, phis = [], []
@@ -96,7 +106,7 @@ class GreedyVOI(BudgetPolicy):
                 _, _, _, extras = env.step(actions)
                 s = extras["season"]
                 phi = np.asarray(s["phi_after"])
-                gain = -cost * np.asarray(s["samples"]) + env.gamma * phi - np.asarray(s["phi_before"])
+                gain = -cost * np.asarray(s["samples"]) + weight * (env.gamma * phi - np.asarray(s["phi_before"]))
                 if left is not None:
                     gain = np.where(n <= left, gain, -np.inf)
                 gains.append(gain)
