@@ -202,13 +202,39 @@ the M4 training run turned it off.
   There is no within-season update (state correction is off).
 - **Fields refit in lockstep**: every field with data holds the same number of seasons. A
   season with 0 samples still adds an (unmasked-free) season to the dataset.
-- **Optimizer** (`optim`): Adam in sigmoid-parametrized unit space. Defaults: 50 iterations
-  × 16 starts, lr 0.05, gradient clip 1. **Warm start across seasons**: start 0 is the
-  current θ_hat (the incumbent, kept unless something beats it), and the other starts
-  continue from the previous refit's final iterates. Fields without samples keep θ0.
+- **Optimizer** (`optim.name`, built by `build_refit`): `adam` (default) or `lm`
+  (Levenberg–Marquardt), both in sigmoid-parametrized unit space. Adam: lr 0.05, gradient
+  clip 1. **Warm start across seasons**: start 0 is the current θ_hat (the incumbent, kept
+  unless something beats it), and the other starts continue from the previous refit's final
+  iterates. Fields without samples keep θ0.
+- **Schedule** (2026-12-15, `RlOptimCfg`, **off by default**): a field's first refit is
+  *cold* (`iters` × `n_starts`); later refits can be *warm* (`warm_iters` × `warm_starts`: the
+  incumbent plus the best previous final iterates), and **early stopping** can end a batched
+  refit once no field's best loss improved by more than `early_stop_tol` (relative) over
+  `early_stop_patience` iterations. Eval on 16 test fields (1 episode, same seeds;
+  `_stfm_rl_runs` not kept, numbers below):
+
+  | refit | fixed5 online regret | fixed5 final | fixed20 online | fixed20 final | refit+belief (5 seasons) |
+  |---|---|---|---|---|---|
+  | Adam 50×16 every refit (default) | 1466 | 492 | 1308 | 290 | 88 s |
+  | Adam + early stop only | 1416 | 694 | 1308 | 290 | 90 s |
+  | Adam warm 15×4 + early stop | 1916 | 1174 | 1712 | 272 | 38 s |
+  | Adam warm 30×8 | 1431 | 692 | 1475 | 312 | 63 s |
+  | LM + warm 15×4 (`refit_lm_warm`) | 1367 | 206 | 1106 | 400 | 44 s |
+  | LM 50×16 every refit | 1354 | 208 | 1043 | 240 | 140 s |
+
+  Warm 15×4 degrades θ_hat for Adam; early stopping never fired. LM with warm 15×4 matched or
+  beat full Adam on online regret at half the refit time.
+- **Levenberg–Marquardt** (`optim.name: lm`, `BatchedLM`): one gradient-free batched replay
+  per iteration holds every start's trial point and its d = 7 forward-difference neighbours
+  (step `lm_fd_step` in logit space). Improving trials are accepted with their Jacobian
+  (λ × `lm_down`), others rejected (λ × `lm_up`); steps solve (JᵀJ + λ diag JᵀJ + ε I) δ = −Jᵀr,
+  capped at `lm_max_step` per coordinate. Same starts, schedule, early stopping and candidate
+  tracking as Adam. On a synthetic exact-fit problem, 20 LM iterations reach 2e-14 of the
+  starting loss, against 1.3e-2 for Adam after 40 (`tests/test_lm.py`).
 - **[critical]** `BatchedAdam` refits all fields in one batched replay (fields × starts ×
   seasons STFM copies) and equals one `wf_stfm_optim` Adam per field to within 1e-6
-  (tested). Without batching, training is infeasible.
+  (tested, schedule off). Without batching, training is infeasible.
 
 ### 4.6 Belief: the population that stands in for the posterior (`belief.method`)
 
@@ -220,6 +246,20 @@ and optionally θ_hat.
 | `likelihood` (default) | Self-normalized importance sampling. 512 candidates: half from a truncated normal around θ_hat, half from a broad one around θ0, then 3 tempered adaptive rounds (obs std 0.2 → 0.05 → 0.02) with a defensive mixture. Weight = Gaussian likelihood of the samples (`obs_std` 0.5, normalized units) × truncated-normal prior around θ0 (`prior_std` 0.4) / pooled proposal density. 16 particles by systematic resampling. | **The only calibrated method**: parameter calibration error 0.18 |
 | `topk` | Best candidates Adam evaluated, softmax(−ΔL/T) | Overconfident: its spread follows the optimizer, not the data (1.14) |
 | `bootstrap` | 16 refits per field on resampled sample days | Overconfident (1.12) |
+
+**Incremental likelihood** (`belief.incremental: true`, the default since 2026-12-15,
+`IncrementalLikelihoodBuilder`): each field keeps its candidate pool across seasons. The SSE
+is a sum over seasons, so after a season the pooled candidates are replayed on the new season
+only (exact), then `incremental_rounds` (1) adaptive round of `round_candidates` (256) at std
+`adapt_sigmas[-1]` is replayed on all of the field's data, and only the newest `pool_rounds`
+(4) rounds are kept. Weights use the size-weighted balance heuristic over the kept rounds. A
+field is rebuilt in full (round 0 + all tempered rounds) at its first samples, in a new
+meta-episode, or when its data are not the pool's data plus new seasons (`data_window`, a
+restored snapshot without its pool). The pools are part of `SeasonVecEnv.snapshot`.
+
+`check_coverage --incremental` (2026-12-15, same seasons): held-out calibration error 0.197
+(full rebuild: 0.204), the same tuned `prior_std` × `obs_std` (0.4 × 0.5), 4.8 s per stage
+against 10.5 s. The pool's ESS is lower (mean 45 vs 161 at the last stage).
 
 Fields with no samples get prior draws. `obs_std` and `prior_std` were tuned by
 `check_coverage` (tuned on even fields, scored on odd fields).
@@ -273,6 +313,16 @@ The default is now `refit` at 50 × 16. This is also why `param_error` is a weak
 
 `python -m rl.hybrid.train_sample --level season|day [overrides]`
 
+- **Run it on CPU worker processes** (2026-12-15): the season env is a Python loop over ~250
+  days with small tensors, so it is overhead bound. One CPU thread is as fast as 24, and the
+  GPU was 13× slower than the CPU for refit + belief. `--workers N` splits the fields over N
+  processes (`ParallelSeasonVecEnv`, one torch thread each; worker w uses `season.stream = w`,
+  so workers draw different fields). Season level only.
+
+  ```
+  OMP_NUM_THREADS=1 PYTHONPATH=.:wf_stfm_rl python -m rl.hybrid.train_sample --level season \
+      --device cpu --workers 16 --iterations 150 season.num_fields=64
+  ```
 - **PPO** (`discrete_rsl_rl` `OnPolicyRunner`) on `SeasonVecEnv` with E = `season.num_fields`
   parallel fields. A rollout is one meta-episode (`num_steps_per_env` = K); after K seasons
   the env resamples fields, costs, years and seeds (auto-reset).
@@ -398,7 +448,10 @@ that change the research question are in **bold**.
 |---|---|---|
 | **`iters` × `n_starts`** | 50 × 16 | θ_hat quality. Strongly affects regret (M3). |
 | `lr`, `grad_clip`, `reset_moments` | 0.05, 1, true | Only `reset_moments=true` is supported. |
-| `max_models` | | Chunk size of the batched refit (memory). |
+| `max_models` | 65536 | STFM copies per batched replay. Was 4096, which split the likelihood belief into 64-128 sequential replays per season. `belief.max_models` overrides it for the belief. |
+| `warm_iters`, `warm_starts` | null | Warm refits (after a field's first). null = cold values (§4.5: 15×4 hurt Adam). |
+| `early_stop_tol`, `early_stop_patience` | null, 5 | Early stopping of a batched refit. null tol = off. |
+| `lm_*` | | Levenberg–Marquardt (`name: lm`): damping, finite-difference step, step cap. |
 
 **`sampler`: within-season timing**
 
@@ -427,6 +480,7 @@ that change the research question are in **bold**.
 | `num_particles` | 16 | |
 | **`obs_std`, `prior_std`** | 0.5, 0.4 | Likelihood temperature and prior width (calibrated in M2). |
 | `num_candidates` | 512 | |
+| `incremental`, `round_candidates`, `incremental_rounds`, `pool_rounds` | true, 256, 1, 4 | Incremental likelihood (§4.6). |
 | `local_frac`, `local_std`, `proposal_std` | | Initial proposal. |
 | `adapt_sigmas`, `adapt_centers`, `adapt_bandwidth`, `defensive_frac` | | Adaptive rounds. |
 | `temperature` | | topk only. |
@@ -482,7 +536,7 @@ K (season level) or days per season (day level). `obs_groups` sets up the asymme
 
 | script | options |
 |---|---|
-| `train_sample` | `--level`, `--season_policy`, `--control_log_dir`, `--checkpoint` |
+| `train_sample` | `--level`, `--season_policy`, `--control_log_dir`, `--checkpoint`, `--workers`, `--threads_per_worker` |
 | `eval_sample` | `--policies`, `--compare`, `--estimators`, `--prior_fields`, `--episodes`, `--budget`, `--cost`, `--seed` |
 | `deploy_sample` | `--policies`, `--allocator`, `--regret`, `--drift`, `--cost` |
 
@@ -505,6 +559,11 @@ K (season level) or days per season (day level). `obs_groups` sets up the asymme
    works; `CUDA_VISIBLE_DEVICES=""` fails).
 7. Cost per season step on CPU at E = 6: online season about 8 s, refit about 2.5 s, regret
    Φ about 8 s, R-hat about 8 s. This is why training uses cheaper settings than evaluation.
+   **2026-12-15 audit** (`exp1`, E = 32, K = 5, `--device cuda` on a shared RTX 3080): about
+   2,700 s per PPO iteration (learning 0.1 s), of which refit + belief was about 420 s per
+   season (78%). Refit + belief alone at E = 32, k = 3: GPU 581 s, CPU 45 s (one thread:
+   42 s). With 16 CPU workers: 440 s per iteration (refit + belief 29 s per season); the
+   online season, oracle season and potential seasons (about 61 s) now dominate.
 
 ---
 
@@ -574,7 +633,8 @@ wf_stfm_rl/wf_stfm_rl/
   fit_space.py         FitSpace (y_only tables)
   control.py           SeededControlPolicy (per-env RNG for pi_c)
   data.py              trajectory slicing / re-masking
-  env/batched_refit.py BatchedAdam, replay_fields, field_losses
+  env/batched_refit.py BatchedAdam, BatchedLM, build_refit, replay_fields, field_losses
+  env/parallel.py      ParallelSeasonVecEnv (fields split over CPU worker processes)
   env/season_env.py    SeasonVecEnv (phase 1)
   env/day_env.py       DayVecEnv + season_days generator (phase 2)
   belief/population.py topk / likelihood / bootstrap populations

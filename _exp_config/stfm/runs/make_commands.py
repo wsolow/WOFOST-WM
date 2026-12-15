@@ -7,7 +7,7 @@ the older domains are in wheat/old_mods/). Every command runs ``rl.stfm.run_stfm
 ``_exp_config/stfm/configs/online_learning.yaml`` plus per-run overrides, on the CPU, for both trained STFM
 policies of both execution delays.
 
-    exp3.txt    sampling: no-sample floor, random / fixed / decision disagreement at budgets 1, 2, 3, 5,
+    exp3.txt    sampling: no-sample floor, random / fixed / decision disagreement (JS) at budgets 1, 2, 3, 5,
                 every-day sampling.            Figures: sampling_curves_*, sampling_days_b1/3/5
     exp4.txt    observation noise: the exp3 arms and budgets x Gaussian NAVAIL noise 0.5, 1, 2, 4 (noise 0 is
                 exp3).                         Figures: noise_curves_b1/2/3/5, noise_grid_<dd|fixed|random>_*
@@ -52,7 +52,7 @@ SEASON_DAYS = 250
 
 BUDGETS = [1, 2, 3, 5]
 # Best first by mean profit in the old nitro_mod4/5/6 runs, so exp4's runs finish best arm first.
-ARMS = [("none", "random"), ("none", "fixed"), ("decision_disagreement", "budget_paced")]
+ARMS = [("none", "random"), ("none", "fixed"), ("decision_disagreement_js", "budget_paced")]
 NOISE = [0.5, 1.0, 2.0, 4.0]  # Gaussian NAVAIL noise std (kg/ha; NAVAIL range is 0-20)
 
 INPUT_PROVIDERS = ["noisy", "climatology", "uptake_model"]  # provider defaults, seeded by the policy seed

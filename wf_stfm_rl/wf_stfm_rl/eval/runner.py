@@ -22,12 +22,21 @@ from dataclasses import asdict, dataclass
 import numpy as np
 from omegaconf import OmegaConf
 
-from wf_stfm_rl.env.batched_refit import BatchedAdam
+from wf_stfm_rl.env.batched_refit import build_refit
 
 # name -> (belief.estimate, optim overrides)
 ESTIMATORS = {
-    "refit": ("refit", {}),  # the configured Adam (default.yaml: 50 iters x 16 starts)
-    "refit_light": ("refit", {"iters": 10, "n_starts": 4}),  # the pre-M3 default
+    "refit": ("refit", {}),  # the configured refit (default.yaml: Adam 50 x 16 at every refit)
+    # Adam with no warm schedule and no early stop, whatever the config says
+    "refit_full": ("refit", {"name": "adam", "warm_iters": None, "warm_starts": None, "early_stop_tol": None}),
+    # the pre-M3 default: 10 x 4 at every refit
+    "refit_light": (
+        "refit",
+        {"iters": 10, "n_starts": 4, "warm_iters": None, "warm_starts": None, "early_stop_tol": None},
+    ),
+    "refit_lm": ("refit", {"name": "lm"}),  # Levenberg-Marquardt with the configured schedule
+    # LM with warm 15 x 4 (2026-12-15: matched or beat 50 x 16 Adam at half the refit time)
+    "refit_lm_warm": ("refit", {"name": "lm", "warm_iters": 15, "warm_starts": 4}),
     "posterior_mean": ("posterior_mean", {}),
     "oracle": ("oracle", {}),
 }
@@ -39,7 +48,7 @@ def configure_estimator(env, name: str, base_optim) -> None:
         raise ValueError(f"Unknown estimator {name!r}; choose from {list(ESTIMATORS)}")
     estimate, overrides = ESTIMATORS[name]
     env.estimate = estimate
-    env.refit = BatchedAdam(env.stack.sim, OmegaConf.merge(base_optim, overrides), env.E)
+    env.refit = build_refit(env.stack.sim, OmegaConf.merge(base_optim, overrides), env.E)
 
 
 @dataclass

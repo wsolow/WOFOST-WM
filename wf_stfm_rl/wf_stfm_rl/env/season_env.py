@@ -9,7 +9,7 @@ in lockstep. Each step:
    a ``BudgetSampler`` (``sampler`` config: score + allocator) spends n_e samples;
 3. the oracle runs the same season (same year and control seeds, STFM = theta*): the online
    regret rho_e is its profit minus the season's;
-4. every field is refit on all of its data (``BatchedAdam``) and its population rebuilt
+4. every field is refit on all of its data (``build_refit``: ``optim.name`` adam or lm) and its population rebuilt
    (``belief``); theta_hat' is ``belief.estimate``: Adam's refit (default), the posterior
    mean, or theta* (oracle);
 5. reward r_e = (-c_e n_e - w_on rho_e + H (gamma Phi(theta_hat') - Phi(theta_hat))) / scale
@@ -28,8 +28,9 @@ meta-episode (new fields, costs, years and seeds) before returning the observati
 rsl_rl expects. ``extras["log"]`` carries scalars for TensorBoard and ``extras["season"]``
 the per-field record of the season (for evaluation).
 
-Everything random in a meta-episode comes from ``default_rng([season.seed, episode])``,
-so two envs built with the same config replay the same meta-episodes exactly.
+Everything random in a meta-episode comes from ``default_rng([season.seed, episode])``
+(``[season.seed, season.stream, episode]`` with a stream: parallel workers), so two envs
+built with the same config replay the same meta-episodes exactly.
 """
 
 from __future__ import annotations
@@ -57,7 +58,7 @@ from wf_stfm_rl.belief.regret import (
 )
 from wf_stfm_rl.control import SeededControlPolicy
 from wf_stfm_rl.data import select_seasons
-from wf_stfm_rl.env.batched_refit import BatchedAdam, stack_fields
+from wf_stfm_rl.env.batched_refit import build_refit, stack_fields
 from wf_stfm_rl.fields import FieldBatch, apply_fields
 from wf_stfm_rl.samplers import build_budget_sampler
 
@@ -96,7 +97,7 @@ class SeasonVecEnv(VecEnv):
             raise ValueError(f"{self.K} online + {M} potential years exceed the {len(self.year_pool)} training years")
         self.M = M
 
-        self.refit = BatchedAdam(stack.sim, cfg.optim, self.E)
+        self.refit = build_refit(stack.sim, cfg.optim, self.E)
         self.sampler = build_budget_sampler(cfg.sampler)
         self.noise = build_noise(cfg.noise)
         self.corrector = build_corrector(cfg.loop.correct_state)
@@ -155,9 +156,16 @@ class SeasonVecEnv(VecEnv):
             )
         return FieldBatch.concat(parts)
 
+    def rng_key(self, *parts) -> list[int]:
+        """Generator key of meta-episode ``episode``: [seed, episode, *parts], or with
+        ``season.stream`` s, [seed, s, episode, *parts] (parallel workers)."""
+        stream = self.cfg.season.get("stream")
+        head = [int(self.cfg.season.seed)] + ([] if stream is None else [int(stream)])
+        return head + [self.episode] + [int(p) for p in parts]
+
     def _reset_episode(self) -> None:
         self.episode += 1
-        rng = np.random.default_rng([int(self.cfg.season.seed), self.episode])
+        rng = np.random.default_rng(self.rng_key())
         if self.fixed is None:
             self.fields = self._sample_fields(rng)
             lo, hi = self.reward_cfg.cost
@@ -187,12 +195,14 @@ class SeasonVecEnv(VecEnv):
         self.rhat_years = rng.choice(self.year_pool, size=(self.E, self.K, int(self.cfg.features.rhat_years)))
         self.rhat_seeds = rng.integers(0, 2**31 - 1, size=(self.E, self.K, int(self.cfg.features.rhat_years)))
         refit_seeds = rng.integers(0, 2**31 - 1, size=self.E)
-        self.drift_rng = np.random.default_rng([int(self.cfg.season.seed), self.episode, 13])
+        self.drift_rng = np.random.default_rng(self.rng_key(13))
         self.phi_years, self.phi_seeds = phi_years, phi_seeds
 
         self.k = 0
         self.episode_length_buf.zero_()
         self.datasets = [StfmDataset(self.stack.sim.input_vars, self.stack.sim.output_vars) for _ in range(self.E)]
+        if hasattr(self.belief, "reset"):
+            self.belief.reset()
         self.refit.reset(self.theta0, refit_seeds)
         self.total_samples = np.zeros(self.E)
         self.last_samples = np.zeros(self.E)
@@ -241,7 +251,7 @@ class SeasonVecEnv(VecEnv):
             )
             for e in range(self.E):
                 datasets[e].add(select_seasons(traj, e))
-        ref = BatchedAdam(self.stack.sim, self.cfg.optim, self.E)
+        ref = build_refit(self.stack.sim, self.cfg.optim, self.E)
         ref.reset(self.theta_proj, rng.integers(0, 2**31 - 1, size=self.E))
         theta = ref.fit(datasets)
         print(
@@ -254,7 +264,7 @@ class SeasonVecEnv(VecEnv):
 
     def _update_belief(self, k: int) -> np.ndarray:
         """Population (timing score, R-hat, spread feature) after the refit; returns theta_hat."""
-        rng = np.random.default_rng([int(self.cfg.season.seed), self.episode, k, 7])
+        rng = np.random.default_rng(self.rng_key(k, 7))
         self.population = self.belief.build(self.refit, self._fit_data(), self.refit.theta, rng)
         self.particles = self.population.as_tuple()  # (P, E, d), (P, E)
         self.spread = self.population.spread()  # (E,)
@@ -269,7 +279,7 @@ class SeasonVecEnv(VecEnv):
         self.rhat_value = np.zeros(self.E)
         if self.rhat is not None and self.k < self.K:
             th, w = self.particles
-            rng = np.random.default_rng([int(self.cfg.season.seed), self.episode, self.k, 11])
+            rng = np.random.default_rng(self.rng_key(self.k, 11))
             members = self.rhat.members(th, w, rng)
             self.rhat_value = self.rhat.value(
                 members, self.theta_hat, self.rhat_years[:, self.k], self.rhat_seeds[:, self.k]
@@ -289,7 +299,19 @@ class SeasonVecEnv(VecEnv):
         "total_samples",
         "last_samples",
         "last_loss",
+        "belief_state",
     )
+
+    @property
+    def belief_state(self):
+        """The population builder's carried state (incremental likelihood pools), or None.
+        Snapshotted in the same deepcopy as ``datasets``, so the pools still recognise them."""
+        return self.belief.state() if hasattr(self.belief, "state") else None
+
+    @belief_state.setter
+    def belief_state(self, state) -> None:
+        if state is not None:
+            self.belief.load_state(state)
 
     def snapshot(self) -> dict:
         """Everything ``step`` changes (fields, years and seeds of the meta-episode stay)."""

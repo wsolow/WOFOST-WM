@@ -16,6 +16,8 @@ weights (P, E). Builders, chosen by ``belief.method``:
   More samples sharpen the likelihood, so the population tightens as data accumulate.
   ``obs_std`` acts as the temperature and is tuned for coverage. P particles are drawn
   by systematic resampling.
+  With ``incremental`` (``IncrementalLikelihoodBuilder``), each field's candidates are kept
+  across seasons and only replayed on the new season, plus a fresh adaptive round.
 * ``bootstrap``: P refits per field (Adam from theta_hat, ``bootstrap_iters`` steps) on
   the field's sample days resampled with replacement, run as one batched refit over
   E x P virtual fields. Equal weights.
@@ -271,6 +273,218 @@ class LikelihoodBuilder(PopulationBuilder):
         return Population(thetas, np.full((self.n, E), 1.0 / self.n), point)
 
 
+@dataclass
+class _Round:
+    """One proposal round of a field's pool: candidates, their summed SSE over the field's data
+    so far, and the proposal they were drawn from (data, not closures: pools are deep-copied
+    with env snapshots).
+
+    ``comp``: ("local", center (d,), a): a TN(center, local_std) + (1 - a) TN(theta0, proposal_std)
+    (round 0), or ("adapt", centers (M, d), bw (d,), f): (1 - f) kernel mixture + f TN(theta0, proposal_std).
+    """
+
+    U: np.ndarray  # (C, d)
+    sse: np.ndarray  # (C,)
+    comp: tuple
+
+
+@dataclass
+class _Pool:
+    rounds: list  # [_Round], oldest first
+    seen: list  # the field's Trajectories the SSE covers, in order (identity-checked)
+    had_data: bool  # SSE covers at least one sample (else: a prior-only pool)
+
+
+class IncrementalLikelihoodBuilder(LikelihoodBuilder):
+    """``likelihood`` with a candidate pool carried across seasons (``belief.incremental``).
+
+    The SSE of a candidate is a sum over seasons, so after a season each field's pooled
+    candidates are replayed on the new season only and its SSE added (exact). Then
+    ``incremental_rounds`` fresh adaptive rounds of ``round_candidates`` candidates (std
+    ``adapt_sigmas[-1]``, drawn around the current weighted pool) are replayed on all of the
+    field's data, and only the newest ``pool_rounds`` rounds are kept. The importance weights
+    use the balance heuristic over the kept rounds (each an independent draw from a known
+    proposal; mixture weights by round size), so they stay valid as rounds come and go.
+
+    A field gets the full build of ``LikelihoodBuilder`` (round 0 + every tempered adaptive
+    round) when it has no pool, when its data are not the pool's data plus new seasons (a new
+    meta-episode, ``season.data_window`` dropping a season, a restored snapshot), or at its first
+    samples (the prior-only pool would be a poor proposal for the first posterior).
+    """
+
+    def __init__(self, cfg, sim, theta0: np.ndarray, max_models: int = 4096):
+        super().__init__(cfg, sim, theta0, max_models)
+        self.C_round = int(cfg.get("round_candidates") or self.C)
+        self.n_rounds = int(cfg.get("incremental_rounds", 1))
+        self.keep = max(1, int(cfg.get("pool_rounds", 4)))
+        self.pools: list[_Pool | None] = []
+        self.last_mode: list[str] = []  # per field: fresh | update (diagnostics, tests)
+
+    # ---- state (env snapshots) --------------------------------------------------------------
+    def reset(self) -> None:
+        self.pools = []
+
+    def state(self) -> dict:
+        return {"pools": self.pools}
+
+    def load_state(self, state: dict) -> None:
+        self.pools = state["pools"]
+
+    # ---- proposal densities -----------------------------------------------------------------
+    def _log_comp(self, comp: tuple, X: np.ndarray) -> np.ndarray:
+        cfg = self.cfg
+        broad = lambda: log_truncnorm(X, self.theta0, cfg.proposal_std)
+        if comp[0] == "local":
+            _, center, a = comp
+            parts = []
+            if a > 0:
+                parts.append(np.log(a) + log_truncnorm(X, center, cfg.local_std))
+            if a < 1:
+                parts.append(np.log(1 - a) + broad())
+            return np.logaddexp.reduce(np.stack(parts), axis=0)
+        _, centers, bw, f = comp
+        parts = [np.log(1 - f) + log_kernel_mixture(X, centers, bw)] if f < 1 else []
+        if f > 0:
+            parts.append(np.log(f) + broad())
+        return np.logaddexp.reduce(np.stack(parts), axis=0)
+
+    def _pool_arrays(self, pool: _Pool) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+        """U (N, d), sse (N,), pooled log q (N,): size-weighted mixture of the kept rounds."""
+        U = np.concatenate([r.U for r in pool.rounds])
+        sse = np.concatenate([r.sse for r in pool.rounds])
+        sizes = np.array([len(r.U) for r in pool.rounds], dtype=np.float64)
+        logs = np.stack([np.log(n / sizes.sum()) + self._log_comp(r.comp, U) for n, r in zip(sizes, pool.rounds)])
+        return U, sse, np.logaddexp.reduce(logs, axis=0)
+
+    def _pool_weights(self, pool: _Pool, sigma: float) -> tuple[np.ndarray, np.ndarray]:
+        U, sse, log_q = self._pool_arrays(pool)
+        w = self.weights(Candidates(U[:, None], sse[:, None], log_q[:, None]), sigma)[:, 0]
+        return U, w
+
+    # ---- rounds -----------------------------------------------------------------------------
+    def _round0(self, e: int, theta_hat: np.ndarray, rng) -> tuple[np.ndarray, tuple]:
+        cfg, C = self.cfg, self.C
+        a = int(round(cfg.local_frac * C)) / C
+        n_local = int(round(a * C))
+        U = np.empty((C, self.theta0.shape[0]))
+        U[:n_local] = sample_truncnorm(theta_hat[e], cfg.local_std, n_local, rng)
+        U[n_local:] = sample_truncnorm(self.theta0, cfg.proposal_std, C - n_local, rng)
+        return U, ("local", np.asarray(theta_hat[e], dtype=np.float64).copy(), a)
+
+    def _adapt_round(self, pool: _Pool, sigma: float, C: int, rng) -> tuple[np.ndarray, tuple]:
+        cfg = self.cfg
+        U, w = self._pool_weights(pool, sigma)
+        idx = systematic_resample(w, int(cfg.adapt_centers), rng)
+        centers = U[idx]
+        mean = (w[:, None] * U).sum(0)
+        bw = np.maximum(cfg.adapt_bandwidth * np.sqrt((w[:, None] * (U - mean) ** 2).sum(0)), 0.005)
+        n_def = int(round(cfg.defensive_frac * C))
+        pick = centers[rng.integers(0, len(centers), C - n_def)]
+        Ur = np.empty((C, U.shape[1]))
+        Ur[: C - n_def] = sample_truncnorm(pick, bw, C - n_def, rng)
+        Ur[C - n_def :] = sample_truncnorm(self.theta0, cfg.proposal_std, n_def, rng)
+        return Ur, ("adapt", centers, bw, float(cfg.defensive_frac))
+
+    def _sse_groups(self, datasets: list[StfmDataset], U: dict[int, np.ndarray]) -> dict[int, np.ndarray]:
+        """SSE of candidates U[e] (C_e, d) on datasets[e], batched over fields with the same
+        candidate count and season count. Fields without samples get 0."""
+        out = {e: np.zeros(len(u)) for e, u in U.items()}
+        groups: dict[tuple, list[int]] = {}
+        for e, u in U.items():
+            if datasets[e].num_observed > 0:
+                groups.setdefault((len(u), datasets[e].num_seasons), []).append(e)
+        for (C, _), fields in groups.items():
+            stacked = np.stack([U[e] for e in fields], axis=1)  # (C, F, d)
+            sse = self._sse([datasets[e] for e in fields], stacked)  # (C, F)
+            for j, e in enumerate(fields):
+                out[e] = sse[:, j]
+        return out
+
+    # ---- candidates ---------------------------------------------------------------------------
+    def candidates(self, datasets: list[StfmDataset], theta_hat: np.ndarray, rng) -> Candidates:
+        """Update every field's pool with its data and return the pooled candidates.
+
+        Fields' pools can differ in size: the returned arrays are padded to the largest pool
+        with zero-weight copies (log q = +inf), which ``weights`` maps to weight 0."""
+        E = len(datasets)
+        if len(self.pools) != E:
+            self.pools = [None] * E
+        has = np.array([ds.num_observed > 0 for ds in datasets])
+        fresh, update = [], []
+        for e, ds in enumerate(datasets):
+            pool = self.pools[e]
+            prefix = (
+                pool is not None
+                and len(pool.seen) <= len(ds.trajs)
+                and all(a is b for a, b in zip(pool.seen, ds.trajs))
+                and (pool.had_data or not has[e])
+            )
+            (update if prefix else fresh).append(e)
+        self.last_mode = ["update" if e in update else "fresh" for e in range(E)]
+
+        # fresh fields: round 0, then the tempered adaptive rounds if they have samples
+        if fresh:
+            r0 = {e: self._round0(e, theta_hat, rng) for e in fresh}
+            sse = self._sse_groups(datasets, {e: r0[e][0] for e in fresh})
+            for e in fresh:
+                self.pools[e] = _Pool([_Round(r0[e][0], sse[e], r0[e][1])], list(datasets[e].trajs), bool(has[e]))
+            for sigma in list(self.cfg.adapt_sigmas):
+                active = [e for e in fresh if has[e]]
+                if not active:
+                    break
+                rounds = {e: self._adapt_round(self.pools[e], sigma, self.C, rng) for e in active}
+                sse = self._sse_groups(datasets, {e: rounds[e][0] for e in active})
+                for e in active:
+                    self.pools[e].rounds.append(_Round(rounds[e][0], sse[e], rounds[e][1]))
+
+        # updated fields: old candidates on the new seasons only, then fresh adaptive rounds
+        if update:
+            new_data, cand = {}, {}
+            for e in update:
+                pool = self.pools[e]
+                tail = datasets[e].trajs[len(pool.seen) :]
+                if not tail:
+                    continue
+                ds = StfmDataset(self.sim.input_vars, self.sim.output_vars)
+                for t in tail:
+                    ds.add(t)
+                new_data[e] = ds
+                cand[e] = np.concatenate([r.U for r in pool.rounds])
+            if new_data:
+                padded = [new_data.get(e, datasets[e]) for e in range(E)]
+                sse = self._sse_groups(padded, cand)
+                for e in cand:
+                    pool = self.pools[e]
+                    i = 0
+                    for r in pool.rounds:
+                        r.sse = r.sse + sse[e][i : i + len(r.U)]
+                        i += len(r.U)
+                    pool.seen = list(datasets[e].trajs)
+                    pool.had_data = bool(has[e])
+            active = [e for e in cand if new_data[e].num_observed > 0]  # no new samples: posterior unchanged
+            sigma = float(list(self.cfg.adapt_sigmas)[-1]) if len(self.cfg.adapt_sigmas) else float(self.cfg.obs_std)
+            for _ in range(self.n_rounds if active else 0):
+                rounds = {e: self._adapt_round(self.pools[e], sigma, self.C_round, rng) for e in active}
+                sse = self._sse_groups(datasets, {e: rounds[e][0] for e in active})
+                for e in active:
+                    self.pools[e].rounds.append(_Round(rounds[e][0], sse[e], rounds[e][1]))
+            for e in active:
+                self.pools[e].rounds = self.pools[e].rounds[-self.keep :]
+
+        arrays = [self._pool_arrays(self.pools[e]) for e in range(E)]
+        N = max(len(a[0]) for a in arrays)
+        d = self.theta0.shape[0]
+        U = np.empty((N, E, d))
+        sse = np.zeros((N, E))
+        log_q = np.full((N, E), np.inf)
+        for e, (u, s, q) in enumerate(arrays):
+            n = len(u)
+            U[:n, e], sse[:n, e], log_q[:n, e] = u, s, q
+            if n < N:
+                U[n:, e] = u[np.arange(N - n) % n]
+        return Candidates(U, sse, log_q)
+
+
 class BootstrapBuilder(PopulationBuilder):
     def __init__(self, cfg, optim_cfg, sim, theta0: np.ndarray):
         self.cfg, self.optim_cfg, self.sim = cfg, optim_cfg, sim
@@ -346,7 +560,8 @@ def build_population_builder(cfg, optim_cfg, sim, theta0) -> PopulationBuilder:
     if cfg.method == "topk":
         return TopKBuilder(cfg)
     if cfg.method == "likelihood":
-        return LikelihoodBuilder(cfg, sim, theta0, optim_cfg.max_models)
+        cls = IncrementalLikelihoodBuilder if cfg.get("incremental", False) else LikelihoodBuilder
+        return cls(cfg, sim, theta0, cfg.get("max_models") or optim_cfg.max_models)
     if cfg.method == "bootstrap":
         return BootstrapBuilder(cfg, optim_cfg, sim, theta0)
     raise ValueError(f"Unknown belief.method {cfg.method!r}; choose from {METHODS}")

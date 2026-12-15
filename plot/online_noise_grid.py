@@ -45,7 +45,9 @@ STRATEGIES = {
     ("prediction_uncertainty", "budget_paced"): ("Prediction uncertainty", "#f47230", "-"),
     ("none", "fixed"): ("Fixed interval", "#00b894", "-"),
     ("prediction_uncertainty", "planned"): ("Pred. uncertainty, planned (oracle)", "#f2a600", "--"),
-    ("decision_disagreement", "budget_paced"): ("Decision disagreement", "#ee7fac", "-"),
+    ("decision_disagreement_js", "budget_paced"): ("Decision disagreement (JS)", "#ee7fac", "-"),
+    ("decision_disagreement_argmax", "budget_paced"): ("Decision disagreement (argmax)", "#9c4f72", "-"),
+    ("decision_disagreement", "budget_paced"): ("Decision disagreement (argmax)", "#9c4f72", "-"),  # old argmax name
     ("parameter_information", "budget_paced"): ("Parameter information", "#6a4ce2", "-"),
     ("none", "claude_window"): ("Claude, window (14 d)", "#e11d48", "-"),
     ("none", "claude_rule"): ("Claude, rule per season", "#0f766e", "-"),
@@ -158,7 +160,7 @@ def legend_below(fig, handles, labels, ncol) -> None:
     )
 
 
-SLUGS = {("none", "random"): "random", ("none", "fixed"): "fixed", ("decision_disagreement", "budget_paced"): "dd"}
+SLUGS = {("none", "random"): "random", ("none", "fixed"): "fixed", ("decision_disagreement_js", "budget_paced"): "dd"}
 BUDGET_RAMP = ["#9dc8f7", "#519ced", "#2370cd", "#0e3d7e"]  # light to dark = more samples
 
 

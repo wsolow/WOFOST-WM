@@ -133,3 +133,22 @@ def build_extra_stfm_env(
     return StfmEnv(
         env, stack.space, stack.sim, stack.crop_vars, stack.weather_vars, stack.stfm_env.forecast_name, max_steps
     )
+
+
+def make_season_env(
+    cfg: DictConfig,
+    control_log_dir: str = DEFAULT_LOG_DIR,
+    device: str = "cpu",
+    checkpoint: str | None = None,
+    gamma: float = 0.99,
+):
+    """A ``SeasonVecEnv`` (with its R-hat env when ``features.rhat``) for ``cfg``. Module level, so
+    ``ParallelSeasonVecEnv`` can build one per worker (``functools.partial`` of this)."""
+    from wf_stfm_rl.env.season_env import SeasonVecEnv
+
+    E = int(cfg.season.num_fields)
+    stack = build_stack(control_log_dir, cfg, E, device, checkpoint=checkpoint)
+    rhat_env = None
+    if cfg.features.rhat:
+        rhat_env = build_extra_stfm_env(stack, control_log_dir, E * int(cfg.features.rhat_members), device)
+    return SeasonVecEnv(stack, cfg, gamma=gamma, rhat_stfm_env=rhat_env)

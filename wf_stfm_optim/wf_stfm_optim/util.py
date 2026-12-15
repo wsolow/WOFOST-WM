@@ -44,7 +44,9 @@ class OptimCfg:
 
 @dataclass
 class SamplerCfg:
-    score: str = "none"  # none | prediction_uncertainty | parameter_information | decision_disagreement | event
+    score: str = (
+        "none"  # none | prediction_uncertainty | parameter_information | decision_disagreement_argmax | decision_disagreement_js | event
+    )
     allocator: str = "random"  # random | fixed | all | threshold | budget_paced | planned | claude
     budget: int = 10  # samples per season, per env
     tau: float = 0.5  # threshold allocator

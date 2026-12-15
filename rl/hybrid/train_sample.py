@@ -19,6 +19,11 @@ season-level run with
 
 Usage:
   PYTHONPATH=.:wf_stfm_rl python -m rl.hybrid.train_sample --device cpu [--iterations N] [config overrides]
+
+The season env is CPU and overhead bound (a GPU is slower). Split the fields over CPU worker
+processes, one torch thread each:
+  OMP_NUM_THREADS=1 PYTHONPATH=.:wf_stfm_rl python -m rl.hybrid.train_sample --device cpu --workers 16 \
+      season.num_fields=64
 """
 
 from __future__ import annotations
@@ -27,14 +32,16 @@ import argparse
 import json
 import os
 from datetime import datetime
+from functools import partial
 
 import torch
 from omegaconf import OmegaConf
 
-from rl.hybrid.common import DEFAULT_LOG_DIR, build_extra_stfm_env, build_stack
+from rl.hybrid.common import DEFAULT_LOG_DIR, build_extra_stfm_env, build_stack, make_season_env
 from rl.util import build_runner_from_cfg, load_rl_config
 from wf_stfm_rl import load_config
 from wf_stfm_rl.env.day_env import DayVecEnv
+from wf_stfm_rl.env.parallel import ParallelSeasonVecEnv
 from wf_stfm_rl.env.season_env import SeasonVecEnv
 
 
@@ -64,6 +71,13 @@ def parse_args():
         default=None,
         help="day level: season budgets from this eval policy (e.g. fixed5, learned:<run>); default random",
     )
+    p.add_argument(
+        "--workers",
+        type=int,
+        default=1,
+        help="season level: split the fields over this many CPU worker processes (ParallelSeasonVecEnv); 1 = in process",
+    )
+    p.add_argument("--threads_per_worker", type=int, default=1, help="torch threads per worker process")
     p.add_argument("--gpu_mem_fraction", type=float, default=None, help="cap this process's CUDA memory (shared GPUs)")
     args, overrides = p.parse_known_args()
     if args.rl_config is None:
@@ -74,6 +88,17 @@ def parse_args():
 
 def build_env(cfg, args, gamma: float):
     E = int(cfg.season.num_fields)
+    if args.workers > 1:
+        if args.level != "season":
+            raise SystemExit("--workers > 1 supports --level season only")
+        factory = partial(
+            make_season_env,
+            control_log_dir=args.control_log_dir,
+            device=args.device,
+            checkpoint=args.checkpoint,
+            gamma=gamma,
+        )
+        return ParallelSeasonVecEnv(factory, cfg, args.workers, args.device, args.threads_per_worker)
     stack = build_stack(args.control_log_dir, cfg, E, args.device, checkpoint=args.checkpoint)
     if args.level == "day":
         budget_fn = None
@@ -113,6 +138,9 @@ def main() -> None:
                 "overrides": overrides,
                 "config": args.config,
                 "rl_config": args.rl_config,
+                "device": args.device,
+                "workers": args.workers,
+                "threads_per_worker": args.threads_per_worker,
             },
             f,
             indent=1,
@@ -136,6 +164,8 @@ def main() -> None:
     iters = args.iterations or int(tcfg["runner"]["max_iterations"])
     runner.learn(num_learning_iterations=iters)
     runner.save(os.path.join(log_dir, f"model_{runner.current_learning_iteration}.pt"))
+    if hasattr(env, "close"):
+        env.close()
     print(f"[INFO][TRAIN] done: {log_dir}")
 
 

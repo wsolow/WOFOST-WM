@@ -9,7 +9,8 @@ from wf_stfm_optim.samplers.allocators import (
 from wf_stfm_optim.samplers.base import Allocator, DayContext, Sampler, Score, SeasonContext
 from wf_stfm_optim.samplers.scores import (
     ConstantScore,
-    DecisionDisagreement,
+    DecisionDisagreementArgmax,
+    DecisionDisagreementJS,
     ParameterInformation,
     PredictionUncertainty,
 )
@@ -20,7 +21,9 @@ def build_score(cfg) -> Score:
         "none": lambda: ConstantScore(),
         "prediction_uncertainty": lambda: PredictionUncertainty(),
         "parameter_information": lambda: ParameterInformation(obs_std=cfg.obs_std),
-        "decision_disagreement": lambda: DecisionDisagreement(),
+        "decision_disagreement_argmax": lambda: DecisionDisagreementArgmax(),
+        "decision_disagreement_js": lambda: DecisionDisagreementJS(),
+        "decision_disagreement": lambda: DecisionDisagreementArgmax(),  # old name of the argmax score
     }
     if cfg.score not in scores:
         raise ValueError(f"Unknown score {cfg.score!r}; choose from {sorted(scores)}")
@@ -59,7 +62,8 @@ __all__ = [
     "BudgetPacedAllocator",
     "ConstantScore",
     "DayContext",
-    "DecisionDisagreement",
+    "DecisionDisagreementArgmax",
+    "DecisionDisagreementJS",
     "FixedAllocator",
     "ParameterInformation",
     "PlannedAllocator",

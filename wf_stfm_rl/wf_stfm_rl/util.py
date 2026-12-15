@@ -12,7 +12,7 @@ import dataclasses
 from dataclasses import dataclass, field
 
 from omegaconf import DictConfig, OmegaConf
-from wf_stfm_optim.util import ParamCfg, StfmConfig
+from wf_stfm_optim.util import OptimCfg, ParamCfg, StfmConfig
 
 DEFAULT_FIELD_NAMES = ["RNPKRUNOFF", "NMAX", "BG_N_SUPPLY"]
 # Held-out test fields (since 2026-12-11). They also move the runoff rain-axis knots and change
@@ -30,6 +30,33 @@ class RlParamCfg(ParamCfg):
     """wf_stfm_optim's refit-space config plus tables fitted on y only (see ``FitSpace``)."""
 
     y_only: list[str] = field(default_factory=lambda: ["RNPKRUNOFF"])  # rain axis is never varied by fields
+
+
+@dataclass
+class RlOptimCfg(OptimCfg):
+    """wf_stfm_optim's optimizer config plus the batched refit's schedule and Levenberg-Marquardt.
+
+    ``name``: adam (``BatchedAdam``, the default) | lm (``BatchedLM``). A field's first refit is
+    cold: ``iters`` x ``n_starts`` (random starts around the incumbent). Later refits are warm:
+    ``warm_iters`` x ``warm_starts``, from the incumbent plus the best previous final iterates
+    (None: the cold values, i.e. no schedule). Early stopping (``early_stop_tol`` not None) ends a
+    batched refit once no field's best loss improved by more than that relative amount over the
+    last ``early_stop_patience`` iterations.
+    """
+
+    warm_iters: int | None = None
+    warm_starts: int | None = None
+    early_stop_tol: float | None = None
+    early_stop_patience: int = 5
+    # lm: damping lambda (Marquardt: lambda x diag(J^T J)), multiplied by lm_up after a rejected
+    # step and by lm_down after an accepted one; Jacobian by forward differences of step lm_fd_step
+    # in logit space (the STFM runs in float32)
+    lm_lambda0: float = 1e-2
+    lm_up: float = 10.0
+    lm_down: float = 0.3
+    lm_fd_step: float = 1e-3
+    lm_eps: float = 1e-9  # added to the diagonal: J^T J is near singular on the parameter ridge
+    lm_max_step: float = 2.0  # per-coordinate cap on a step, in logit space
 
 
 @dataclass
@@ -72,6 +99,10 @@ class SeasonCfg:
     # training: pass the training K so the features stay in the range the policy saw.
     feature_horizon: int | None = None
     seed: int = 0
+    # Random stream of this env (parallel workers): None keys every generator by [seed, episode, ...]
+    # (the single-process layout); an int s keys it by [seed, s, episode, ...], so workers draw
+    # different fields, costs, years and seeds.
+    stream: int | None = None
 
 
 @dataclass
@@ -113,6 +144,9 @@ class BeliefCfg:
     # likelihood: importance sampling, Gaussian likelihood of the samples with std obs_std
     obs_std: float = 0.5  # tuned by the coverage check (normalized output units)
     num_candidates: int = 512  # candidates per field per season
+    # STFM copies per likelihood replay (candidates x seasons x fields); None = optim.max_models.
+    # Bigger means fewer sequential replays: the replay is overhead bound, so this is the main cost lever.
+    max_models: int | None = None
     local_frac: float = 0.5  # proposal: share of candidates drawn around theta_hat ...
     local_std: float = 0.1  # ... with this std (unit space)
     proposal_std: float = 0.5  # ... the rest around the trained params with this std (fixed: priors reweight cheaply)
@@ -120,6 +154,13 @@ class BeliefCfg:
     adapt_sigmas: list[float] = field(
         default_factory=lambda: [0.2, 0.05, 0.02]
     )  # tempered adaptive rounds (obs std each)
+    # incremental: keep each field's candidates across seasons (IncrementalLikelihoodBuilder): replay
+    # them on the new season only, add `incremental_rounds` adaptive rounds of `round_candidates`
+    # (None: num_candidates) at std adapt_sigmas[-1], keep the newest `pool_rounds` rounds
+    incremental: bool = False
+    round_candidates: int | None = None
+    incremental_rounds: int = 1
+    pool_rounds: int = 4
     adapt_centers: int = 64  # adaptive rounds: resampled centers per field
     adapt_bandwidth: float = 0.5  # adaptive rounds: kernel std = bandwidth x weighted std per coordinate
     defensive_frac: float = 0.2  # adaptive rounds: share of candidates from the broad proposal
@@ -131,6 +172,7 @@ class BeliefCfg:
 class StfmRlConfig(StfmConfig):
     # dataclasses.field: the attribute named ``field`` shadows the bare name in this class body
     params: RlParamCfg = dataclasses.field(default_factory=RlParamCfg)
+    optim: RlOptimCfg = dataclasses.field(default_factory=RlOptimCfg)
     field: FieldCfg = dataclasses.field(default_factory=FieldCfg)
     season: SeasonCfg = dataclasses.field(default_factory=SeasonCfg)
     reward: RewardCfg = dataclasses.field(default_factory=RewardCfg)

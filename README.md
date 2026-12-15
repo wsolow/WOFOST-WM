@@ -17,3 +17,8 @@ A repository for RL and planning with partial world models for GPU accelerated W
     --year 2011 \
     --checkpoint model_980.pt \
     --device cuda
+
+
+# RL STFM
+OMP_NUM_THREADS=1 PYTHONPATH=.:wf_stfm_rl python -m rl.hybrid.train_sample --level season --device cpu \
+    --workers 16 --iterations 150 --run_name exp1_cpu season.num_fields=64

@@ -21,7 +21,7 @@ optim:
   reset_moments: true
   seed: 0
 sampler:
-  score: none          # none | prediction_uncertainty | parameter_information | decision_disagreement | event
+  score: none          # none | prediction_uncertainty | parameter_information | decision_disagreement_argmax | decision_disagreement_js | event
   allocator: claude    # a coding agent decides when to sample (samplers/claude)
   claude_mode: window  # window: choose days every claude_window days | rule: python rule per season
   claude_window: 7

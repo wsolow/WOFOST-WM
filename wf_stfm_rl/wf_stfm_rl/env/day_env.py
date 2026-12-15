@@ -117,7 +117,7 @@ class DayVecEnv(VecEnv):
 
     # ---- seasons -----------------------------------------------------------------------------
     def _random_budgets(self, env) -> np.ndarray:
-        rng = np.random.default_rng([int(self.cfg.season.seed), self.outer.episode, self.outer.k, 21])
+        rng = np.random.default_rng(self.outer.rng_key(self.outer.k, 21))
         nonzero = self.outer.choices[self.outer.choices > 0]
         return rng.choice(nonzero, size=self.E)
 

@@ -9,12 +9,25 @@ params:
   zero_bounds: [0.0, 1.0]
   y_only: [RNPKRUNOFF]   # fit runoff fractions only; the rain axis keeps the trained knots
 optim:
-  name: adam            # inner end-of-season refit; theta_hat (belief.estimate=refit)
+  name: adam            # inner end-of-season refit; theta_hat (belief.estimate=refit). adam | lm (Levenberg-Marquardt)
   iters: 50             # M3 (2026-12-10, pre-rename held-out fields): 50 x 16 cut fixed5 regret 845 -> 169 vs 10 x 4
   lr: 0.05
   n_starts: 16
+  # Schedule (RlOptimCfg): a field's first refit is cold (iters x n_starts); later refits can be warm
+  # (warm_iters x warm_starts from the incumbent + best previous iterates) and stop early. OFF by
+  # default: 2026-12-15 eval (16 test fields, 1 episode) - warm 15x4 raised online regret/season
+  # 1466 -> 1916 (fixed5) and 1308 -> 1712 (fixed20); warm 30x8: 1431 / 1475; early stopping never
+  # fired (no time saved). optim.name=lm with warm 15x4 matched or beat 50x16 Adam at half the refit time.
+  warm_iters: null
+  warm_starts: null
+  early_stop_tol: null
+  early_stop_patience: 5
   grad_clip: 1.0
   reset_moments: true
+  # STFM copies per batched replay. Replays are a Python loop over days with small tensors (overhead
+  # bound), so few wide replays beat many narrow ones; the likelihood belief (512 candidates x seasons
+  # per field) was split into 64-128 sequential replays per season at the old 4096.
+  max_models: 65536
   seed: 0
 sampler:
   score: policy_divergence   # within-season timing score (wf_stfm_rl.samplers): JS divergence of the policy's action distributions across particles
@@ -45,6 +58,12 @@ belief:
   obs_std: 0.5
   num_candidates: 512
   adapt_sigmas: [0.2, 0.05, 0.02]
+  # 2026-12-15: carry each field's candidate pool across seasons; replay it on the new season only
+  # and add one adaptive round of 256 (full rebuild at a field's first samples or a new episode)
+  incremental: true
+  round_candidates: 256
+  incremental_rounds: 1
+  pool_rounds: 4
 field:
   names: [RNPKRUNOFF, NMAX, BG_N_SUPPLY]
   bounds_file: _config/_stfm_rl_config/bounds/nitro_field.yaml

@@ -8,9 +8,10 @@ instead of the env's STFM, summed over action branches::
 
 It is 0 when every particle leads to the same action distribution (the uncertainty does
 not matter to the policy today) and at most ``log(n_b)`` per branch. Unlike
-``DecisionDisagreement`` (wf_stfm_optim), which compares argmax actions, it works for the
-nitro STFM agents, whose argmax action is almost always a no-op while their sampled
-actions are not.
+``DecisionDisagreementArgmax`` (wf_stfm_optim), which compares argmax actions, it works for
+the nitro STFM agents, whose argmax action is almost always a no-op while their sampled
+actions are not. It is ``wf_stfm_optim``'s ``DecisionDisagreementJS`` (same math, shared
+``action_probs`` / ``js_divergence``) plus support for one particle set per env.
 
 Recurrent actors run their RNN from a copy of the current hidden state, which is never
 written back, so scoring does not change the policy's behaviour.
@@ -20,9 +21,9 @@ from __future__ import annotations
 
 import numpy as np
 import torch
-from tensordict import TensorDict
 from wf_stfm_optim.env.stfm_simulator import ParticleStfm
 from wf_stfm_optim.samplers.base import Score, SeasonContext
+from wf_stfm_optim.samplers.policy_probe import action_probs, js_divergence  # noqa: F401 (re-exported)
 
 
 def _actor_module(policy):
@@ -32,31 +33,6 @@ def _actor_module(policy):
     if getattr(module, "action_type", None) == "continuous":
         raise NotImplementedError("PolicyDivergence needs a discrete action space")
     return module
-
-
-@torch.no_grad()
-def action_probs(module, obs: torch.Tensor, repeat: int) -> list[torch.Tensor]:
-    """Per-branch probabilities, each (repeat * E, n_b), for hypothetical observations
-    (row ``p * E + e`` belongs to env e). The actor's hidden state is not modified."""
-    m = module
-    x = m.actor_obs_normalizer(m.get_actor_obs(TensorDict({"policy": obs}, batch_size=[obs.shape[0]])))
-    memory = getattr(m, "memory_a", None)
-    if memory is not None:
-        h = memory.hidden_states
-        if h is not None:
-            h = tuple(s.repeat(1, repeat, 1) for s in h) if isinstance(h, tuple) else h.repeat(1, repeat, 1)
-        x, _ = memory.rnn(x.unsqueeze(0), h)
-        x = x.squeeze(0)
-    logits = m.actor(x)
-    return [torch.softmax(b, dim=-1) for b in torch.split(logits, m.num_actions_list, dim=-1)]
-
-
-def js_divergence(probs: torch.Tensor, w: torch.Tensor) -> torch.Tensor:
-    """probs (P, E, n), w (P,) or (P, E) summing to 1 over P -> (E,) weighted generalized JS divergence."""
-    ent = lambda p: -(p * p.clamp_min(1e-12).log()).sum(-1)
-    w = w.view(-1, 1) if w.ndim == 1 else w  # (P, 1 | E)
-    mix = (w[..., None] * probs).sum(0)
-    return (ent(mix) - (w * ent(probs)).sum(0)).clamp_min(0.0)
 
 
 class PolicyDivergence(Score):

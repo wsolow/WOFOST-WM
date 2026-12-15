@@ -2,9 +2,11 @@
 
 a. ``PredictionUncertainty``  spread of the particles' predicted outputs today
 b. ``ParameterInformation``   expected drop in parameter variance from sampling today
-c. ``DecisionDisagreement``   how much the frozen policy's action depends on which particle's forecast it sees
+c. ``DecisionDisagreementArgmax``  entropy of the frozen policy's greedy (argmax) action across particle forecasts
+d. ``DecisionDisagreementJS``      Jensen-Shannon divergence of the policy's action distributions across particle
+                                   forecasts (for stochastic policies whose argmax is almost always a no-op)
 
-Scores a-c step a ``ParticleStfm`` (particles fixed for the season) through the day
+Scores a-d step a ``ParticleStfm`` (particles fixed for the season) through the day
 before scoring. Outputs are normalized by their state range.
 """
 
@@ -15,7 +17,7 @@ import torch
 from wf_stfm_optim.env.stfm_simulator import ParticleStfm
 from wf_stfm_optim.optim.loss import output_scale
 from wf_stfm_optim.samplers.base import DayContext, Score, SeasonContext
-from wf_stfm_optim.samplers.policy_probe import PolicyProbe
+from wf_stfm_optim.samplers.policy_probe import PolicyProbe, js_divergence
 
 
 class ConstantScore(Score):
@@ -87,9 +89,8 @@ class ParameterInformation(ParticleScore):
         return ((cov**2).sum(1) / (var_y + self.obs_std**2)).sum(-1)
 
 
-class DecisionDisagreement(ParticleScore):
-    """c. Weighted entropy (nats) of the policy's greedy action when its forecast block comes
-    from each particle instead of the env's STFM.
+class _DecisionScore(ParticleScore):
+    """Base for scores c and d: today's observation with its forecast block taken from each particle.
 
     Requires ``action_interval == 1`` (the observation is rebuilt inside the day
     callback, where it only matches the step observation when a step is one day).
@@ -99,7 +100,7 @@ class DecisionDisagreement(ParticleScore):
         super().reset(season)
         base = season.base_env
         if base.action_interval != 1:
-            raise ValueError("DecisionDisagreement needs EnvConfig.action_interval == 1")
+            raise ValueError(f"{type(self).__name__} needs EnvConfig.action_interval == 1")
         self.probe = PolicyProbe(season.policy)
         self.fcfg = base.forecast_cfgs[season.forecast_name]
         # Locate this STFM's block in the observation (blocks follow FConfig order)
@@ -113,7 +114,8 @@ class DecisionDisagreement(ParticleScore):
                 break
             start += length
 
-    def compute(self, day):
+    def particle_obs(self, day) -> torch.Tensor:
+        """(P * E, obs_dim): row ``p * E + e`` is env e's observation with particle p's forecast."""
         base, P, E = day.base_env, self.particles.P, self.season.num_envs
         obs = base._get_obs()  # (E, obs_dim), normalized if the env normalizes
         f = self.particles.rollout_forecast(base, int(self.fcfg.len), self.season.forecast_name)  # (P, len, E, V)
@@ -126,8 +128,40 @@ class DecisionDisagreement(ParticleScore):
             block = (block - r[:, 0]) / (r[:, 1] - r[:, 0] + 1e-12)
         obs_p = obs.unsqueeze(0).repeat(P, 1, 1)
         obs_p[:, :, self.block] = block.to(obs_p.dtype)
-        actions = self.probe.greedy(obs_p.reshape(P * E, -1), repeat=P).reshape(P, E, -1)
+        return obs_p.reshape(P * E, -1)
+
+
+class DecisionDisagreementArgmax(_DecisionScore):
+    """c. Weighted entropy (nats) of the policy's greedy action when its forecast block comes
+    from each particle instead of the env's STFM. Works for any discrete policy (also
+    standard-practice ones), but for the trained STFM agents the argmax is almost always a
+    no-op, so the score is nearly always 0."""
+
+    def compute(self, day):
+        P, E = self.particles.P, self.season.num_envs
+        actions = self.probe.greedy(self.particle_obs(day), repeat=P).reshape(P, E, -1)
         return _weighted_entropy(actions, self.w)
+
+
+class DecisionDisagreementJS(_DecisionScore):
+    """d. Weighted generalized Jensen-Shannon divergence (nats) of the policy's action
+    distributions across particle forecasts, summed over action branches::
+
+        JS_b = H(sum_p w_p pi_p) - sum_p w_p H(pi_p)
+
+    i.e. the mutual information between which particle is true and the sampled action. It
+    is 0 when every particle gives the same action distribution, at most ``log(n_b)`` per
+    branch, and excludes the policy's own sampling noise. Needs an rsl_rl actor-critic."""
+
+    def reset(self, season):
+        super().reset(season)
+        if self.probe.module is None:
+            raise TypeError("DecisionDisagreementJS needs an rsl_rl actor-critic policy (use the argmax score for SP)")
+
+    def compute(self, day):
+        P, E = self.particles.P, self.season.num_envs
+        branches = self.probe.probs(self.particle_obs(day), repeat=P)
+        return sum(js_divergence(b.reshape(P, E, -1), self.w) for b in branches)
 
 
 def _weighted_entropy(actions: torch.Tensor, w: torch.Tensor) -> torch.Tensor:

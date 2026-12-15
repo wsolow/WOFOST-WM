@@ -29,7 +29,13 @@ from omegaconf import OmegaConf
 from rl.hybrid.common import DEFAULT_LOG_DIR, build_stack
 from wf_stfm_rl import load_config
 from wf_stfm_rl.belief.calibration import calibration_error, interval_coverage
-from wf_stfm_rl.belief.population import BootstrapBuilder, LikelihoodBuilder, systematic_resample, weighted_quantiles
+from wf_stfm_rl.belief.population import (
+    BootstrapBuilder,
+    IncrementalLikelihoodBuilder,
+    LikelihoodBuilder,
+    systematic_resample,
+    weighted_quantiles,
+)
 from wf_stfm_rl.data import select_seasons
 from wf_stfm_rl.env.batched_refit import replay_fields, stack_fields
 from wf_stfm_optim.data import StfmDataset
@@ -56,6 +62,11 @@ def parse_args():
     p.add_argument("--obs_std", type=float, nargs="+", default=[0.005, 0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1.0])
     p.add_argument("--prior_std", type=float, nargs="+", default=[0.15, 0.25, 0.4, 0.6, 1.0])
     p.add_argument("--bootstrap_iters", type=int, nargs="+", default=[5, 20])
+    p.add_argument(
+        "--incremental",
+        action="store_true",
+        help="score the incremental likelihood (pool carried across seasons) instead of the full rebuild",
+    )
     p.add_argument("--out", default="_stfm_rl_runs/coverage")
     args, overrides = p.parse_known_args()
     return args, CHEAP + overrides
@@ -114,7 +125,8 @@ def main() -> None:
     choices = list(cfg.season.budget_choices)
     budgets = [args.budgets[e % len(args.budgets)] for e in range(E)]
     actions = torch.tensor([[choices.index(b)] for b in budgets])
-    lik = LikelihoodBuilder(cfg.belief, stack.sim, env.theta0, cfg.optim.max_models)
+    lik_cls = IncrementalLikelihoodBuilder if args.incremental else LikelihoodBuilder
+    lik = lik_cls(cfg.belief, stack.sim, env.theta0, cfg.belief.get("max_models") or cfg.optim.max_models)
     boots = {
         n: BootstrapBuilder(OmegaConf.merge(cfg.belief, {"bootstrap_iters": n}), cfg.optim, stack.sim, env.theta0)
         for n in args.bootstrap_iters
