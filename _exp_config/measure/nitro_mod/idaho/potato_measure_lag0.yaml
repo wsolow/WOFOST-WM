@@ -1,5 +1,5 @@
 MConfig:
-    config_fpath: _config/_crop_config/potato/nitro_mod/potato.yaml
+    config_fpath: _config/_crop_config/potato/old_mods/nitro_mod/potato.yaml
     model: WOFOST_TensorBatch
 FConfig: {}
 WConfig:

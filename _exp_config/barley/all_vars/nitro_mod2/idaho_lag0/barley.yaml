@@ -1,5 +1,5 @@
 MConfig:
-  config_fpath: _config/_crop_config/barley/nitro_mod2/barley.yaml
+  config_fpath: _config/_crop_config/barley/old_mods/nitro_mod2/barley.yaml
   model: WOFOST_TensorBatch
 FConfig: {}
 WConfig:

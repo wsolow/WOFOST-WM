@@ -1,9 +1,9 @@
 MConfig:
-  config_fpath: _config/_crop_config/maize/nitro_mod/maize.yaml
+  config_fpath: _config/_crop_config/maize/old_mods/nitro_mod/maize.yaml
   model: WOFOST_TensorBatch
 FConfig:
   forecasting:
-    config_fpath: _config/_crop_config/maize/nitro_mod/maize_nitrogen.yaml
+    config_fpath: _config/_crop_config/maize/old_mods/nitro_mod/maize_nitrogen.yaml
     model: Forecast_NPK_Soil_TensorBatch
     input_vars: [DTSR, RNUPTAKE, RPUPTAKE, RKUPTAKE]
     output_vars: [NAVAIL]

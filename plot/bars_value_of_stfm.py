@@ -2,7 +2,8 @@
 
 The text file holds one whitespace-separated block per execution delay. Each block has a
 title row (``Profit: Execution Delay N``), a header row (``All Vars``, ``Reduced Vars``),
-and one row per policy (Standard Practice, Base, Forecast, STFM Nitro).
+and one row per policy (Standard Practice, Base, Forecast, STFM Nitro). A cell ``NA``
+(no evaluation) is drawn as a missing bar marked "N/A".
 
 One panel is drawn per execution delay. "All Vars" is labeled "Privileged Info" and
 "Reduced Vars" is labeled "Realistic Info". The STFM bar is drawn in the accent color
@@ -41,6 +42,11 @@ TEXT = "#1f1f1f"
 TEXT_SECONDARY = "#5e5e5e"
 
 
+def _number(cell):
+    """A profit cell; ``NA`` (no evaluation) -> NaN, drawn as a missing bar."""
+    return float("nan") if cell.strip().upper() in ("NA", "N/A") else float(cell)
+
+
 def load(path):
     """Return {delay: (settings, {policy: [value per setting]})}."""
     blocks = {}
@@ -64,7 +70,7 @@ def load(path):
                 continue
             tokens = raw.split()
             k = len(settings)
-            blocks[delay][1][" ".join(tokens[:-k])] = [float(t) for t in tokens[-k:]]
+            blocks[delay][1][" ".join(tokens[:-k])] = [_number(t) for t in tokens[-k:]]
     return blocks
 
 
@@ -75,7 +81,7 @@ def plot(blocks, out):
     policies = [p for p in POLICY_ORDER if all(p in blocks[d][1] for d in delays)]
     n = len(policies)
     width = 0.8 / n
-    ymax = max(max(v) for d in delays for v in blocks[d][1].values())
+    ymax = np.nanmax([v for d in delays for vals in blocks[d][1].values() for v in vals])
 
     for ax, delay in zip(axes, delays):
         settings, values = blocks[delay]
@@ -93,6 +99,9 @@ def plot(blocks, out):
                 label=POLICY_LABELS.get(policy, policy),
                 zorder=3,
             )
+            for xm, y in zip(xs, ys):
+                if np.isnan(y):
+                    ax.text(xm, 0, "N/A", ha="center", va="bottom", rotation=90, fontsize=8, color=TEXT_SECONDARY)
         ax.set_xticks(x)
         ax.set_xticklabels([SETTING_LABELS.get(s, s) for s in settings], fontsize=11, color=TEXT)
         ax.set_title(f"Execution Delay {delay}", fontsize=12, color=TEXT)

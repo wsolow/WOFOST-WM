@@ -6,9 +6,13 @@ For each dated run, the checkpoint with the highest TensorBoard ``Train/mean_rew
 is evaluated three times:
 
 * base: the configuration saved with the training run
-* new MParams: ``wheat.yaml`` replaces the WOFOST parameters, forecast parameters stay as trained
-* new MParams + FParams: ``wheat.yaml`` plus the STFM file
-  (``wheat_nitrogen.yaml``, ``wheat_phenology.yaml``, or ``wheat_waterbalance.yaml``)
+* new MParams: ``<crop>.yaml`` replaces the WOFOST parameters, forecast parameters stay as trained
+* new MParams + FParams: ``<crop>.yaml`` plus the STFM file
+  (``<crop>_nitrogen.yaml``, ``<crop>_phenology.yaml``, or ``<crop>_waterbalance.yaml``)
+
+The crop name comes from ``--crop`` or, by default, the single ``<crop>.yaml`` in
+``--crop_dir`` (e.g. ``barley.yaml``). With ``--rl``, runs without a ``model_*.pt``
+checkpoint are left out with a warning.
 
 The STFM type of each run is read from its saved ``configs/env_config.yaml``
 (forecasting model class, see ``STFM_NAMES``), so both folder layouts work:
@@ -38,11 +42,29 @@ from omegaconf import OmegaConf
 
 from rl.eval.eval_util import add_common_eval_args, discover_run_groups, evaluate_many, resolve_checkpoints
 
-STFM = {
-    "nitro": "wheat_nitrogen.yaml",
-    "pheno": "wheat_phenology.yaml",
-    "water": "wheat_waterbalance.yaml",
-}
+# STFM name -> suffix of its parameter file: ``<crop>_<suffix>.yaml`` next to ``<crop>.yaml``.
+STFM_SUFFIX = {"nitro": "nitrogen", "pheno": "phenology", "water": "waterbalance"}
+DEFAULT_CROP = "wheat"
+STFM = {stfm: f"{DEFAULT_CROP}_{suffix}.yaml" for stfm, suffix in STFM_SUFFIX.items()}
+
+
+def crop_file(crop: str, stfm: str | None = None) -> str:
+    """``<crop>.yaml`` (MParams) or, for an STFM name, ``<crop>_<suffix>.yaml`` (FParams)."""
+    if stfm is None:
+        return f"{crop}.yaml"
+    if stfm not in STFM_SUFFIX:
+        raise ValueError(f"No param file for stfm {stfm!r}")
+    return f"{crop}_{STFM_SUFFIX[stfm]}.yaml"
+
+
+def infer_crop(crop_dir: Path) -> str:
+    """Crop name from the single ``<crop>.yaml`` in crop_dir (one without an underscore)."""
+    names = sorted(p.stem for p in crop_dir.glob("*.yaml") if "_" not in p.stem)
+    if len(names) != 1:
+        raise ValueError(f"Cannot infer the crop in {crop_dir} from {names}; pass --crop")
+    return names[0]
+
+
 # Forecasting model class -> STFM name used for crop config files and bounds
 STFM_NAMES = {
     "Forecast_NPK_Soil_TensorBatch": "nitro",
@@ -64,7 +86,13 @@ def _section(path: Path, section: str):
 
 
 def domain_overrides(
-    crop_dir: Path, stfm: str | None, evaluation: str, latitude=None, longitude=None, forecast_name=FORECAST_NAME
+    crop_dir: Path,
+    stfm: str | None,
+    evaluation: str,
+    latitude=None,
+    longitude=None,
+    forecast_name=FORECAST_NAME,
+    crop=DEFAULT_CROP,
 ):
     """Build the override config for one of the three evaluations.
 
@@ -74,13 +102,13 @@ def domain_overrides(
     weather = OmegaConf.create({"WConfig": {"latitude": latitude, "longitude": longitude}})
     if evaluation == "base":
         return weather
-    mparams = _section(crop_dir / "wheat.yaml", "MParams")
+    mparams = _section(crop_dir / crop_file(crop), "MParams")
     if evaluation == "mparams":
         return OmegaConf.merge(mparams, weather)
     if evaluation == "both":
-        if stfm not in STFM:
-            raise ValueError(f"No param file for stfm {stfm!r}")
-        fparams = OmegaConf.create({"FParams": {forecast_name: _section(crop_dir / STFM[stfm], "FParams").FParams}})
+        fparams = OmegaConf.create(
+            {"FParams": {forecast_name: _section(crop_dir / crop_file(crop, stfm), "FParams").FParams}}
+        )
         return OmegaConf.merge(mparams, fparams, weather)
     raise ValueError(f"Unknown evaluation {evaluation!r}")
 
@@ -207,6 +235,20 @@ def infer_run(run: str, folder_stfm: str | None) -> dict:
     return {"stfm": stfm, "forecast_name": name, "has_forecaster": True, "env_cfg": env_cfg}
 
 
+def drop_runs_without_checkpoints(groups: dict[str, list[str]]) -> dict[str, list[str]]:
+    """Leave out runs with no ``model_*.pt`` (failed or unfinished training); drop groups left empty."""
+    kept = {}
+    for parent, runs in groups.items():
+        with_ckpt = [run for run in runs if any(Path(run).glob("model_*.pt"))]
+        for run in sorted(set(runs) - set(with_ckpt)):
+            print(f"[WARN][EVAL] {run}: no model_*.pt checkpoint, leaving it out")
+        if with_ckpt:
+            kept[parent] = with_ckpt
+        else:
+            print(f"[WARN][EVAL] {parent}: no run has a checkpoint, leaving the group out")
+    return kept
+
+
 def infer_groups(groups: dict[str, list[str]]) -> dict[str, list[dict]]:
     return {parent: [infer_run(run, _split_group(parent)[2]) for run in runs] for parent, runs in groups.items()}
 
@@ -226,7 +268,7 @@ def _same_section(trained_fpath, target: Path, section: str) -> bool | None:
     return OmegaConf.to_container(trained[section]) == OmegaConf.to_container(new[section])
 
 
-def check_domain_change(inferred: dict[str, list[dict]], crop_dir: Path) -> None:
+def check_domain_change(inferred: dict[str, list[dict]], crop_dir: Path, crop: str = DEFAULT_CROP) -> None:
     """Warn when crop_dir holds the same MParams/FParams the runs were trained with."""
     checks = {}  # (trained file, target file, section) -> groups
     for parent, infos in inferred.items():
@@ -235,10 +277,10 @@ def check_domain_change(inferred: dict[str, list[dict]], crop_dir: Path) -> None
             if env_cfg is None:
                 continue
             mfpath = (env_cfg.get("MConfig") or {}).get("config_fpath")
-            checks.setdefault((mfpath, crop_dir / "wheat.yaml", "MParams"), set()).add(parent)
-            if info["has_forecaster"] and info["stfm"] in STFM:
+            checks.setdefault((mfpath, crop_dir / crop_file(crop), "MParams"), set()).add(parent)
+            if info["has_forecaster"] and info["stfm"] in STFM_SUFFIX:
                 ffpath = env_cfg.FConfig[info["forecast_name"]].get("config_fpath")
-                checks.setdefault((ffpath, crop_dir / STFM[info["stfm"]], "FParams"), set()).add(parent)
+                checks.setdefault((ffpath, crop_dir / crop_file(crop, info["stfm"]), "FParams"), set()).add(parent)
     for (trained, target, section), parents in checks.items():
         same = _same_section(trained, target, section)
         if same is None:
@@ -260,7 +302,7 @@ def evaluate_domains(groups: dict[str, list[str]], crop_dir: Path, args, inferre
         by_eval = {}
         for evaluation in ("base", "mparams"):
             print(f"[INFO][EVAL] {parent}: {evaluation}")
-            override = domain_overrides(crop_dir, None, evaluation, args.latitude, args.longitude)
+            override = domain_overrides(crop_dir, None, evaluation, args.latitude, args.longitude, crop=args.crop)
             by_eval[evaluation] = evaluate_many(runs, checkpoints, args, override)
 
         # "both": runs without a forecaster copy mparams; the rest are evaluated per (stfm, FConfig key).
@@ -276,7 +318,9 @@ def evaluate_domains(groups: dict[str, list[str]], crop_dir: Path, args, inferre
             print(f"[INFO][EVAL] {parent}: no forecasting model, copying mparams results to both")
         for (stfm, forecast_name), indices in subsets.items():
             try:
-                override = domain_overrides(crop_dir, stfm, "both", args.latitude, args.longitude, forecast_name)
+                override = domain_overrides(
+                    crop_dir, stfm, "both", args.latitude, args.longitude, forecast_name, crop=args.crop
+                )
             except ValueError as exc:
                 print(f"[ERROR][EVAL] {parent} both: {exc}")
                 results = [[float("nan")] * 4 for _ in indices]
@@ -441,7 +485,13 @@ def main():
         "--crop_dir",
         type=str,
         required=True,
-        help="Directory with target wheat.yaml and the nitrogen, phenology, and water-balance forecast files",
+        help="Directory with target <crop>.yaml and the nitrogen, phenology, and water-balance forecast files",
+    )
+    parser.add_argument(
+        "--crop",
+        type=str,
+        default=None,
+        help="Crop name of the files in --crop_dir (default: inferred from the single <crop>.yaml there)",
     )
     parser.add_argument("--fname", type=str, default=None, help="Output file prefix (default: none)")
     parser.add_argument(
@@ -471,22 +521,31 @@ def main():
             "(None = trained value)"
         )
 
+    if args.crop is None:
+        try:
+            args.crop = infer_crop(crop_dir)
+        except ValueError as exc:
+            parser.error(str(exc))
+    print(f"[INFO][EVAL] Crop files: {crop_file(args.crop)} in {crop_dir}")
+
     groups = discover_run_groups([str(exp_dir)])
+    if args.rl:
+        groups = drop_runs_without_checkpoints(groups)
     if not groups:
         parser.error(f"No YYYYMMDD_HHMMSS run folders found under {exp_dir}")
 
     print(f"[INFO][EVAL] Found {sum(len(runs) for runs in groups.values())} runs in {len(groups)} groups")
     inferred = infer_groups(groups)
-    needed = {"wheat.yaml"} | {
-        STFM[info["stfm"]]
+    needed = {crop_file(args.crop)} | {
+        crop_file(args.crop, info["stfm"])
         for infos in inferred.values()
         for info in infos
-        if info["has_forecaster"] and info["stfm"] in STFM
+        if info["has_forecaster"] and info["stfm"] in STFM_SUFFIX
     }
     missing = sorted(name for name in needed if not (crop_dir / name).is_file())
     if missing:
         parser.error(f"Missing {', '.join(missing)} in {crop_dir}")
-    check_domain_change(inferred, crop_dir)
+    check_domain_change(inferred, crop_dir, args.crop)
     summary = evaluate_domains(groups, crop_dir, args, inferred)
 
     print(

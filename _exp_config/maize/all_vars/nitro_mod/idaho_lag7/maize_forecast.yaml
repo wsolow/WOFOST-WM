@@ -1,5 +1,5 @@
 MConfig:
-  config_fpath: _config/_crop_config/maize/nitro_mod/maize.yaml
+  config_fpath: _config/_crop_config/maize/old_mods/nitro_mod/maize.yaml
   model: WOFOST_TensorBatch
 FConfig: {}
 WConfig:

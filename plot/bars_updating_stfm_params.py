@@ -13,7 +13,8 @@ black line between the domains. Each panel has two groups of bars:
 
 "STFM (Training Params)" is the STFM row under "Testing with Wrong STFM params" and
 "STFM (Oracle Params)" the STFM row under "Testing with Correct STFM params". The
-baselines have no STFM, so they use the "Wrong" column (both columns are equal).
+baselines have no STFM, so they use the "Wrong" column (both columns are equal). A cell
+``NA`` (no evaluation) is drawn as a missing bar marked "N/A".
 
 Example:
     python3 -m plot.bars_updating_stfm_params
@@ -86,9 +87,9 @@ def load(path):
         policy = cells[0].strip()
         for index, (domain, evaluation) in columns.items():
             if index < len(cells) and cells[index].strip():
-                data.setdefault(delay, {}).setdefault(domain, {}).setdefault(evaluation, {})[policy] = float(
-                    cells[index]
-                )
+                cell = cells[index].strip()
+                value = float("nan") if cell.upper() in ("NA", "N/A") else float(cell)
+                data.setdefault(delay, {}).setdefault(domain, {}).setdefault(evaluation, {})[policy] = value
     return data
 
 
@@ -116,7 +117,7 @@ def plot(data, out):
         squeeze=False,
         gridspec_kw={"wspace": 0, "hspace": 0.25},
     )
-    ymax = max(v for d in delays for dom in data[d].values() for ev in dom.values() for v in ev.values())
+    ymax = np.nanmax([v for d in delays for dom in data[d].values() for ev in dom.values() for v in ev.values()])
     width = 1.0
     gap = 1.5  # space between the training and testing groups, in bar widths
 
@@ -130,6 +131,8 @@ def plot(data, out):
                 for x, (key, value) in zip(xs, bars):
                     label, color = BARS[key]
                     ax.bar(x, value, width=width, color=color, edgecolor="black", linewidth=1.0, label=label, zorder=3)
+                    if np.isnan(value):
+                        ax.text(x, 0, "N/A", ha="center", va="bottom", rotation=90, fontsize=8, color=TEXT_SECONDARY)
                 centers.append(xs.mean())
                 labels.append(group_label)
                 pos = xs[-1] + width + gap

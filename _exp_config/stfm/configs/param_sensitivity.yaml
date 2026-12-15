@@ -1,0 +1,32 @@
+# Policy sensitivity to STFM parameters (rl/stfm/run_stfm_noise.py; fields in
+# wf_stfm_optim/wf_stfm_optim/exp/param_sensitivity/config.py). Commands: _exp_config/stfm/runs/noise.txt.
+# params / inputs / loop match online_learning.yaml, so default and oracle reproduce its eval records.
+params:
+  names: null
+  exclude: []
+  bounds_file: null
+  rel_bounds: 0.5
+  zero_bounds: [0.0, 1.0]
+loop:
+  eval_years: [2011, 2025]
+  eval_episodes: 3
+  forecast_name: forecasting
+sensitivity:
+  methods: [interp, random, noise_walk]
+  coords: nitrogen        # nitrogen | all | differing | [FParam names or coordinate labels]
+  interp:
+    num: 21               # alpha = 0, 0.05, ..., 1 (default -> oracle)
+    alpha_min: 0.0
+    alpha_max: 1.0
+  random:                 # all recorded as method "random"
+    num: 300              # uniform over the whole unit cube
+    sampler: uniform      # uniform | sobol
+    local_num: 300        # uniform over the default/oracle bounding box (local: true)
+    local_margin: 0.1     # box widened by this much per side (unit space), clipped to [0, 1]
+  noise_walk:             # all recorded as method "noise_walk"
+    starts: [oracle, default]
+    chains: 8             # per start
+    steps: 40
+    std: 0.05             # unit space, per step
+  seed: 0
+  eval_seed: 0

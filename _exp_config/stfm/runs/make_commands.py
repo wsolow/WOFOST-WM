@@ -1,6 +1,6 @@
 """Write the STFM online-learning run commands, one command per line. Single source of truth for every file here.
 
-    python3 _exp_config/stfm/runs/make_commands.py            # rewrites exp3.txt, exp4.txt, inputs.txt
+    python3 _exp_config/stfm/runs/make_commands.py            # rewrites exp3.txt, exp4.txt, inputs.txt, noise.txt
 
 Domains: nitro_mod1/2/3 in _config/_crop_config/wheat/ (multi-parameter nitro shifts; formerly nitro_mod5/7/9,
 the older domains are in wheat/old_mods/). Every command runs ``rl.stfm.run_stfm_optim`` with the base config
@@ -15,6 +15,12 @@ policies of both execution delays.
                 random sampling at budgets 1 and 3 (true inputs: exp3). Needs the tables from
                 rl/stfm/make_input_climatology.py (one per policy, default domain).
                                                Figures: inputs/curves_profit, inputs/curves_rmse
+    noise.txt   policy sensitivity to STFM parameters (rl/stfm/run_stfm_noise.py, config
+                configs/param_sensitivity.yaml): default, oracle, default->oracle interpolation, random N-parameter
+                sets (global and around default/oracle) and noise walks from the oracle and the default, evaluated
+                on the eval years. Output _stfm_runs/noise/<lag>/<domain>/<policy run>/results.{jsonl,npz}; run
+                with MARKER=results.npz RESUME=1 run_commands.sh noise.txt.
+                                               Figures: python3 -m plot.decision_boundary.param_landscape
 
 Execute with ``run_all.sh`` (or ``run_commands.sh <file> <njobs>``; finished runs are skipped).
 Plot with ``_exp_config/stfm/plot/plot_all.sh``.
@@ -54,6 +60,9 @@ BUDGETS = [1, 2, 3, 5]
 # Best first by mean profit in the old nitro_mod4/5/6 runs, so exp4's runs finish best arm first.
 ARMS = [("none", "random"), ("none", "fixed"), ("decision_disagreement_js", "budget_paced")]
 NOISE = [0.5, 1.0, 2.0, 4.0]  # Gaussian NAVAIL noise std (kg/ha; NAVAIL range is 0-20)
+
+NOISE_CONFIG = "_exp_config/stfm/configs/param_sensitivity.yaml"
+NOISE_OUT = "_stfm_runs/noise"
 
 INPUT_PROVIDERS = ["noisy", "climatology", "uptake_model"]  # provider defaults, seeded by the policy seed
 INPUT_BUDGETS = [1, 3]
@@ -127,8 +136,29 @@ def inputs() -> list[str]:
     return lines
 
 
+def noise() -> list[str]:
+    """One parameter-sensitivity run per (domain, lag, policy); the generators share seed 0, so both policies
+    of a combination see the same parameter sets."""
+    lines = []
+    for lag, domain in COMBOS:
+        for policy in POLICIES[lag]:
+            lines.append(
+                " ".join(
+                    [
+                        "python3 -m rl.stfm.run_stfm_noise",
+                        f"--log_dir {HPC}/{lag}/default/stfm/{policy}",
+                        f"--crop_dir {CROP}/{domain}",
+                        f"--out {NOISE_OUT}/{lag}/{domain}/{policy}",
+                        f"--config {NOISE_CONFIG}",
+                        "--device cpu",
+                    ]
+                )
+            )
+    return lines
+
+
 def main() -> None:
-    for name, build in (("exp3", exp3), ("exp4", exp4), ("inputs", inputs)):
+    for name, build in (("exp3", exp3), ("exp4", exp4), ("inputs", inputs), ("noise", noise)):
         lines = build()
         (HERE / f"{name}.txt").write_text("\n".join(lines) + "\n")
         print(f"{name}.txt: {len(lines)} runs")
