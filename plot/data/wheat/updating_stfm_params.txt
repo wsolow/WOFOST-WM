@@ -1,11 +1,11 @@
-	Domain 1							Domain 2					
-	Training		Testing with Wrong STFM params		Testing with Correct STFM params 			Training		Testing with Wrong STFM params		Testing with Correct STFM params 	
-Standard Practice	2073.08		1981.08		1981.08			2073.08		1796.68		1796.68	
-Base	3379.13		2957.49		2957.49			3379.13		3044.32		3044.32	
-Forecast	5079.3		4596.94		4596.94			5079.3		4752.14		4752.14	
-STFM Nitro	5660.63		1888.44		5450.05			5660.63		527.54		5406.83	
-													
-Standard Practice	2077.66		2055.88		2055.88			2077.66		1867.75		1867.75	
-Base	1942.99		1749.83		1749.83			1942.99		1606.84		1606.84	
-Forecast	3498.62		3185		3185			3498.62		3062.97		3062.97	
-STFM Nitro	5465.32		4230.51		5101.5			5465.32		3915.35		4598.06	
+	Domain 1							Domain 2						
+	Training		Testing with Wrong STFM params		Testing with Correct STFM params			Training		Testing with Wrong STFM params		Testing with Correct STFM params		
+Standard Practice	2073.08		1956.28		1956.28			2073.08		2036.86		2036.86		
+Base	3379.13		3072.59		3072.59			3379.13		3057.94		3057.94		
+Forecast	5079.30		4871.25		4871.25			5079.30		4856.21		4856.21		
+STFM Nitro	5660.63		186.70		5375.92			5660.63		1179.95		5284.17		
+														
+Standard Practice	2077.66		2018.80		2018.80			2077.66		2036.92		2036.92		
+Base	3498.62		3211.98		3211.98			3498.62		3200.64		3200.64		
+Forecast	1942.99		1672.87		1672.87			1942.99		1705.85		1705.85		
+STFM Nitro	5465.32		3258.12		4758.15			5465.32		3591.45		5130.21		

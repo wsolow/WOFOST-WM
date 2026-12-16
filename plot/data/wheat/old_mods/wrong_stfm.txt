@@ -1,0 +1,14 @@
+	Training		Testing with Wrong STFM params		Testing with Correct STFM params 
+Default	5660.63		1888.44		5450.05
+Nitro Mod1	5500.04		4897.96		4897.96
+Nitro Mod2	5637.67		5030.5		5030.5
+					
+					
+Nitro Mod1	5355.47		5498.15		5570.17
+Default	5415.43		5003.09		5003.09
+Nitro Mod2	3582.86		3620.33		3620.33
+					
+					
+Nitro Mod 2		(DATA MISSING FOR THIS ROW)			
+Default	3695.95		3823.53		3823.53
+Nitro Mod1	1690.52		1738.76		1738.76

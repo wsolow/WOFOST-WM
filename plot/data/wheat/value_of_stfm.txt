@@ -2,12 +2,12 @@
 	All Vars	Reduced Vars
 Standard Practice	2073.08	2073.08
 Base	5744.19	3379.13
-Forecast	5743.46	5079.3
+Forecast	5743.46	5079.30
 STFM Nitro	5755.59	5660.63
 		
 	Profit: Execution Delay 7	
 	All Vars	Reduced Vars
 Standard Practice	2077.66	2077.66
-Base	3673.06	1942.99  
-Forecast 3700.89 3498.62
-STFM Nitro	5501.75	5465.32
+Base	3673.06	3498.62
+Forecast	5501.75	1942.99
+STFM Nitro	3700.89	5465.32

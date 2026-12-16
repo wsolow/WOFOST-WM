@@ -21,6 +21,7 @@ belong to the earlier domains, now in `_config/_crop_config/wheat/old_mods/`; ni
 | `bars_value_of_stfm.py` | value of the STFM (privileged vs realistic info) -> `figures/bars/value_of_stfm.png` |
 | `bars_updating_stfm_params.py` | train vs test with wrong / correct STFM params -> `figures/bars/updating_stfm_params.png` |
 | `bars_wrong_stfm.py` | policies trained with wrong STFM params -> `figures/bars/wrong_stfm.png` |
+| `bars_data_from_eval.py` | writes `data/<crop>/{value_of_stfm,updating_stfm_params}.txt` from `rl.eval.eval_new_domain` JSONs (nitro_mod1/2) |
 | `bars_domain_eval.py` | bars from any `rl.eval.eval_new_domain` JSON -> `figures/bars/domain_eval_<lag>_<domain>_<metric>.png` |
 | `online_budget_curves.py` | E2: learning curves per budget, fixed vs random -> `figures/online_learning/budget/curves_*.png` |
 | `online_budget_summary.py` | E2: mean profit / final RMSE vs budget -> `figures/online_learning/budget/summary.png` |

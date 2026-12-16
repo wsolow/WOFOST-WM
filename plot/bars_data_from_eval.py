@@ -88,8 +88,9 @@ def updating_stfm_params(exp_root, crop, domains, vars_name):
     headers = ("Training", "Testing with Wrong STFM params", "Testing with Correct STFM params")
     domain_row, eval_row = [""], [""]
     for k, _ in enumerate(domains, start=1):
-        domain_row += [f"Domain {k}"] + [""] * 7
-        eval_row += [headers[0], "", headers[1], "", headers[2], "", "", ""]
+        # 7 columns per domain (value, blank) x 3 + blank, as in plot/data/wheat/updating_stfm_params.txt
+        domain_row += [f"Domain {k}"] + [""] * 6
+        eval_row += [headers[0], "", headers[1], "", headers[2], "", ""]
     lines = ["\t".join(domain_row), "\t".join(eval_row)]
     for b, delay in enumerate(DELAYS):
         if b:

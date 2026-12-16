@@ -1,0 +1,13 @@
+	Profit: Execution Delay 0	
+	All Vars	Reduced Vars
+Standard Practice	991.78	991.78
+Base	6853.81	0.00
+Forecast	6841.20	2192.00
+STFM Nitro	6883.70	6506.24
+		
+	Profit: Execution Delay 7	
+	All Vars	Reduced Vars
+Standard Practice	1237.62	1237.62
+Base	4381.68	118.34
+Forecast	4400.03	0.00
+STFM Nitro	6586.82	0.00

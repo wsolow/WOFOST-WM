@@ -41,12 +41,12 @@ def slurm_script(name: str, commands: list[str]) -> str:
     return f"{header}\n{body}\n"
 
 
-def write_scripts(chunks: list[list[str]], save_dir: Path) -> list[Path]:
+def write_scripts(chunks: list[list[str]], save_dir: Path, start: int = 53) -> list[Path]:
     save_dir.mkdir(parents=True, exist_ok=True)
     (save_dir / "output").mkdir(exist_ok=True)
 
     written = []
-    for index, commands in enumerate(chunks, start=53):
+    for index, commands in enumerate(chunks, start=start):
         name = f"wmwofost_{index}"
         destination = save_dir / f"{name}.sh"
         destination.write_text(slurm_script(name, commands))
@@ -68,6 +68,7 @@ def main():
         help="Maximum number of experiment commands in each .sh file",
     )
     parser.add_argument("--save-dir", type=str, required=True, help="Directory to write the .sh files into")
+    parser.add_argument("--start", type=int, default=53, help="Number of the first script (wmwofost_<start>.sh)")
     args = parser.parse_args()
 
     if args.max_per_file < 1:
@@ -79,7 +80,7 @@ def main():
     except (FileNotFoundError, ValueError) as exc:
         parser.error(str(exc))
 
-    written = write_scripts(chunks, Path(args.save_dir))
+    written = write_scripts(chunks, Path(args.save_dir), args.start)
     print(f"[INFO][SLURM] Wrote {len(commands)} commands into {len(written)} scripts under {args.save_dir}")
     for path in written:
         print(f"[INFO][SLURM] {path}")
