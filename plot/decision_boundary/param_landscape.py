@@ -5,9 +5,12 @@
     python3 -m plot.decision_boundary.param_landscape --run <run> --method tsne --perplexity 30
 
 The unit-space parameter vectors of every evaluated set (coordinates that never vary are dropped) are embedded
-in 2D with PCA or t-SNE (scikit-learn). Each figure is a filled contour of the metric over that embedding (linear
-interpolation on the Delaunay triangulation of the sets; darker = higher), with the sets as markers by generation
-method and the default and oracle parameters as black markers. t-SNE keeps
+in 2D with PCA or t-SNE (scikit-learn). Each figure is a filled contour of the metric over that embedding (darker =
+higher), with the sets as markers by generation method and the default and oracle parameters as black markers.
+The surface is ``--surface gaussian`` (default: a Gaussian-process regression of the metric on the 2D coordinates,
+with a white-noise term so it smooths over episode noise instead of passing through every set, drawn on a grid
+and blank outside the sets' hull or far from every set) or ``--surface triangle`` (linear interpolation on the
+Delaunay triangulation of the sets, exact at every set). t-SNE keeps
 neighbourhoods, not distances: read clusters from it and gradients from PCA.
 
 Output: plot/figures/decision_boundary/<lag>/<domain>/<policy>_<method>_{profit,rmse}.png
@@ -65,28 +68,69 @@ def unique_points(Y: np.ndarray, z: np.ndarray) -> tuple[np.ndarray, np.ndarray]
     return Yu, zu
 
 
-def landscape(ax, Y, z, methods, axis_labels):
-    """Filled contour of ``z`` over the embedding (linear interpolation on the Delaunay triangulation of the sets,
-    so it covers their convex hull), with the sets on top."""
+def gaussian_surface(Y, z, grid: int = 200, mask_factor: float = 2.0, seed: int = 0):
+    """Gaussian-process mean of ``z`` on a ``grid`` x ``grid`` lattice over the embedding's bounding box.
+
+    Coordinates are standardized and the kernel is constant * anisotropic RBF + white noise, all fitted by
+    marginal likelihood, so the smoothness scale and the noise level come from the data. Cells outside the sets'
+    convex hull, or farther from the nearest set than ``mask_factor`` times the 95th percentile of the
+    nearest-neighbour spacing, are NaN (left blank)."""
+    from scipy.spatial import Delaunay, cKDTree
+    from sklearn.gaussian_process import GaussianProcessRegressor
+    from sklearn.gaussian_process.kernels import RBF, ConstantKernel, WhiteKernel
+
+    mu, sd = Y.mean(axis=0), Y.std(axis=0)
+    Ys = (Y - mu) / sd
+    kernel = ConstantKernel(1.0) * RBF(length_scale=[0.3, 0.3], length_scale_bounds=(1e-2, 1e1)) + WhiteKernel(
+        0.1, noise_level_bounds=(1e-5, 1e1)
+    )
+    gp = GaussianProcessRegressor(kernel=kernel, normalize_y=True, random_state=seed).fit(Ys, z)
+    print(f"[INFO] GP kernel: {gp.kernel_}")
+
+    gx = np.linspace(Y[:, 0].min(), Y[:, 0].max(), grid)
+    gy = np.linspace(Y[:, 1].min(), Y[:, 1].max(), grid)
+    GX, GY = np.meshgrid(gx, gy)
+    G = np.column_stack([GX.ravel(), GY.ravel()])
+    Gs = (G - mu) / sd
+    Z = gp.predict(Gs)
+
+    tree = cKDTree(Ys)
+    nn = tree.query(Ys, k=2)[0][:, 1]
+    far = tree.query(Gs)[0] > mask_factor * np.quantile(nn, 0.95)
+    outside = Delaunay(Ys).find_simplex(Gs) < 0
+    Z[far | outside] = np.nan
+    return GX, GY, Z.reshape(GX.shape)
+
+
+def landscape(ax, Y, z, methods, axis_labels, refs_only: bool = False, surface: str = "gaussian", seed: int = 0):
+    """Filled contour of ``z`` over the embedding (``surface``: ``gaussian`` smoothed GP surface or ``triangle``
+    linear interpolation on the Delaunay triangulation), with the sets on top. ``refs_only`` draws only the default
+    and oracle markers; the contour still uses every set."""
     Yu, zu = unique_points(Y, z)
-    tri = mtri.Triangulation(Yu[:, 0], Yu[:, 1])
     lo, hi = float(np.nanmin(z)), float(np.nanmax(z))
     norm = plt.Normalize(lo, hi)
     levels = np.linspace(lo, hi, 13)
-    ax.tricontourf(tri, zu, levels=levels, cmap=CMAP, norm=norm, zorder=1)
-    ax.tricontour(tri, zu, levels=levels, colors="white", linewidths=0.4, alpha=0.7, zorder=2)
+    if surface == "triangle":
+        tri = mtri.Triangulation(Yu[:, 0], Yu[:, 1])
+        ax.tricontourf(tri, zu, levels=levels, cmap=CMAP, norm=norm, zorder=1)
+        ax.tricontour(tri, zu, levels=levels, colors="white", linewidths=0.4, alpha=0.7, zorder=2)
+    else:
+        GX, GY, Z = gaussian_surface(Yu, zu, seed=seed)
+        Z = np.clip(Z, lo, hi)  # the GP mean can overshoot the observed range slightly
+        ax.contourf(GX, GY, Z, levels=levels, cmap=CMAP, norm=norm, zorder=1)
+        ax.contour(GX, GY, Z, levels=levels, colors="white", linewidths=0.4, alpha=0.7, zorder=2)
 
     for m, (label, color, marker) in METHODS.items():
         sel = methods == m
-        if sel.any():
+        if sel.any() and not refs_only:
             ax.scatter(
                 Y[sel, 0],
                 Y[sel, 1],
-                c=color,
+                facecolors="none",  # outline only, so the contour colour underneath stays visible
+                edgecolors=color,
                 marker=marker,
                 s=26,
-                edgecolors="white",
-                linewidths=0.6,
+                linewidths=1.0,
                 label=label,
                 zorder=5,
             )
@@ -97,11 +141,11 @@ def landscape(ax, Y, z, methods, axis_labels):
             ax.scatter(
                 Y[i, 0],
                 Y[i, 1],
-                c=TEXT,
+                facecolors="none",
+                edgecolors=TEXT,
                 marker=marker,
                 s=size,
-                edgecolors="white",
-                linewidths=1.0,
+                linewidths=1.6,
                 label=label,
                 zorder=10,
             )
@@ -137,6 +181,17 @@ def main() -> None:
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--var", default="NAVAIL", help="Forecast output variable for the RMSE figure")
     parser.add_argument("--out", help="Output directory (default: plot/figures/decision_boundary/<lag>/<domain>)")
+    parser.add_argument(
+        "--refs_only",
+        action="store_true",
+        help="Mark only the default and oracle (contour unchanged); writes *_refs.png next to the full figures",
+    )
+    parser.add_argument(
+        "--surface",
+        choices=["gaussian", "triangle"],
+        default="gaussian",
+        help="Contour surface: smoothed Gaussian-process fit on a grid, or linear interpolation on triangles",
+    )
     args = parser.parse_args()
 
     run = Path(args.run)
@@ -155,7 +210,7 @@ def main() -> None:
     for slug, (key, zlabel) in metrics.items():
         z = d[key]
         fig, ax = plt.subplots(figsize=(8.5, 6.5))
-        norm = landscape(ax, Y, z, methods, axis_labels)
+        norm = landscape(ax, Y, z, methods, axis_labels, refs_only=args.refs_only, surface=args.surface, seed=args.seed)
         cb = fig.colorbar(plt.cm.ScalarMappable(norm=norm, cmap=CMAP), ax=ax, pad=0.02)
         cb.set_label(zlabel, color=TEXT)
         cb.ax.tick_params(colors=REF, labelsize=8)
@@ -176,8 +231,9 @@ def main() -> None:
             handletextpad=0.3,
             columnspacing=1.2,
         )
+        stem = f"{slug}_refs" if args.refs_only else slug
         path = (
-            Path(args.out) / f"{run.name}_{args.method}_{slug}.png" if args.out else figure_path(run, args.method, slug)
+            Path(args.out) / f"{run.name}_{args.method}_{stem}.png" if args.out else figure_path(run, args.method, stem)
         )
         path.parent.mkdir(parents=True, exist_ok=True)
         fig.savefig(path, dpi=160, bbox_inches="tight")
